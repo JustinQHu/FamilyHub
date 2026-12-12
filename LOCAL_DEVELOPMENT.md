@@ -160,6 +160,20 @@ Make sure you:
 2. `source venv/bin/activate`
 3. Run from the backend directory
 
+### "bad interpreter: No such file or directory"
+Virtual environment has broken shebang paths (from directory relocation):
+```bash
+# The setup-local.sh script automatically detects and fixes this
+# Simply run setup-local.sh again:
+bash setup-local.sh
+
+# Or manually:
+rm -rf venv
+python -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
 ### "Database is locked"
 SQLite error when multiple processes access `familyhub.db`:
 - Close other terminal windows using the database
