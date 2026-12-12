@@ -3,6 +3,8 @@ import { useCompletedListStore } from '@/stores/CompletedList'
 import { useSpinListStore } from '@/stores/SpinList'
 import { useTodoListStore } from '@/stores/TodoList'
 
+const API_URL = import.meta.env.VITE_API_URL || ''
+
 async function readResponse(response) {
   let result
   try {
@@ -70,7 +72,7 @@ export function usePlannerSync(options = {}) {
     hasConflict.value = false
 
     try {
-      const response = await fetch('/api/planner', {
+      const response = await fetch(`${API_URL}/api/planner`, {
         headers: { Accept: 'application/json', ...familyHeaders() }
       })
       const result = await readResponse(response)
@@ -113,7 +115,7 @@ export function usePlannerSync(options = {}) {
     try {
       do {
         saveAgain = false
-        const response = await fetch('/api/planner', {
+        const response = await fetch(`${API_URL}/api/planner`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...familyHeaders() },
           body: JSON.stringify(snapshot())
@@ -158,7 +160,7 @@ export function usePlannerSync(options = {}) {
     }
 
     try {
-      const response = await fetch('/api/auth/logout', { method: 'POST' })
+      const response = await fetch(`${API_URL}/api/auth/logout`, { method: 'POST' })
       await readResponse(response)
       window.location.replace('/')
     } catch (error) {

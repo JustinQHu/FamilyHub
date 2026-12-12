@@ -17,10 +17,12 @@ async def get_account_info(
 ):
     """
     Get current user account information and active family.
-    TODO: Implement authentication to get current user
+    Returns mode='accounts' for new multi-tenant architecture.
+    TODO: Implement authentication to get current user from session/JWT
     """
+    # For local dev: return unauthenticated state so HomePage loads
     return {
-        "authenticated": False,
+        "mode": "accounts",
         "account": None
     }
 
@@ -32,10 +34,13 @@ async def account_action(
 ):
     """
     Handle various account actions:
+    - request-verification-link: Request email verification
+    - verify-email: Verify email token
     - create-family: Create a new family
     - request-invitation: Request family invitation
     - accept-invitation: Accept family invitation
+    - logout: Logout user
     
     TODO: Implement specific actions
     """
-    return {"message": f"Action {action} not yet implemented"}
+    return {"error": f"Action '{action}' not yet implemented"}
