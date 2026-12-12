@@ -1,5 +1,7 @@
 from pydantic_settings import BaseSettings
-from typing import Optional
+from pydantic import field_validator
+from typing import Optional, Union, List
+import json
 
 
 class Settings(BaseSettings):
@@ -38,8 +40,8 @@ class Settings(BaseSettings):
     # Frontend
     FRONTEND_URL: str = "http://localhost:5173"  # Vite dev server or production URL
     
-    # API
-    CORS_ORIGINS: list = ["http://localhost:5173", "http://localhost:8000", "http://127.0.0.1:5173"]
+    # API - Accept as either list or string
+    CORS_ORIGINS: Union[List[str], str] = ["http://localhost:5173", "http://localhost:8000", "http://127.0.0.1:5173"]
     
     # Auth
     EMAIL_VERIFICATION_EXPIRE_MINUTES: int = 15
@@ -51,6 +53,31 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
         case_sensitive = True
+    
+    @field_validator("CORS_ORIGINS", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, v):
+        """Parse CORS_ORIGINS from string or list."""
+        if isinstance(v, str):
+            # Try JSON parsing first
+            try:
+                return json.loads(v)
+            except (json.JSONDecodeError, ValueError):
+                # Fallback to comma-separated
+                return [origin.strip() for origin in v.split(",") if origin.strip()]
+        elif isinstance(v, list):
+            return v
+        return v
+    
+    def get_cors_origins(self) -> List[str]:
+        """Get CORS origins as list."""
+        origins = self.CORS_ORIGINS
+        if isinstance(origins, str):
+            try:
+                return json.loads(origins)
+            except (json.JSONDecodeError, ValueError):
+                return [o.strip() for o in origins.split(",") if o.strip()]
+        return origins if isinstance(origins, list) else []
 
 
 settings = Settings()
