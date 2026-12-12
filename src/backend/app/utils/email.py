@@ -139,16 +139,16 @@ class ConsoleEmailProvider(EmailProvider):
 
 def get_email_provider() -> EmailProvider:
     """Get the configured email provider based on settings."""
-    if settings.email_provider == "sendgrid":
+    if settings.EMAIL_PROVIDER == "sendgrid":
         if not settings.sendgrid_api_key:
             raise ValueError("SendGrid API key not configured")
         return SendGridProvider()
-    elif settings.email_provider == "smtp":
+    elif settings.EMAIL_PROVIDER == "smtp":
         return SMTPProvider()
-    elif settings.email_provider == "console":
+    elif settings.EMAIL_PROVIDER == "console":
         return ConsoleEmailProvider()
     else:
-        raise ValueError(f"Unknown email provider: {settings.email_provider}")
+        raise ValueError(f"Unknown email provider: {settings.EMAIL_PROVIDER}")
 
 
 # Global email provider instance

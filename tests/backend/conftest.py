@@ -9,26 +9,39 @@ def pytest_configure(config):
     """Configure pytest before test collection."""
     # Set testing mode BEFORE collecting tests
     os.environ["TESTING"] = "true"
-    os.environ["DATABASE_URL"] = "sqlite:///:memory:"
+    # Use a file-based SQLite for testing instead of in-memory
+    # This avoids database isolation issues
+    os.environ["DATABASE_URL"] = "sqlite:///test_familyhub.db"
     
     # Add backend to path
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../../src/backend'))
 
 
 import pytest
+import os as _os
 
 
-SQLALCHEMY_DATABASE_URL = "sqlite:///:memory:"
+SQLALCHEMY_DATABASE_URL = "sqlite:///test_familyhub.db"
+
+
+@pytest.fixture(scope="function", autouse=True)
+def cleanup_test_db():
+    """Clean up test database before each test."""
+    # This runs before the test
+    yield
+    # This runs after the test - could add cleanup here if needed
 
 
 @pytest.fixture(scope="function")
 def db_engine():
-    """Create a fresh in-memory database engine for each test."""
+    """Create a fresh database engine for each test."""
     from sqlalchemy import create_engine
     from app.database import Base
     
+    # Use the test database URL
+    test_db_path = "sqlite:///test_familyhub_fixture.db"
     engine = create_engine(
-        SQLALCHEMY_DATABASE_URL, 
+        test_db_path, 
         connect_args={"check_same_thread": False}
     )
     # Create all tables
@@ -67,7 +80,7 @@ def client(db_session):
         try:
             yield db_session
         finally:
-            pass  # Keep session open for test assertions
+            pass
     
     app.dependency_overrides[get_db] = override_get_db
     
