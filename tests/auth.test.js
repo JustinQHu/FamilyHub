@@ -132,6 +132,7 @@ test('middleware protects both app pages and allows authenticated access', async
     })
     assert.equal(await allowedResponse.text(), 'protected app')
     assert.match(allowedResponse.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/)
+    assert.match(allowedResponse.headers.get('Content-Security-Policy'), /media-src 'self' blob:/)
   }
 })
 

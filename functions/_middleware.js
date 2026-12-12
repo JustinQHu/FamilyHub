@@ -95,7 +95,7 @@ async function addSecurityHeaders(response) {
   headers.set('Referrer-Policy', 'no-referrer')
   headers.set(
     'Content-Security-Policy',
-    "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+    "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
   )
   if (headers.get('Content-Type')?.startsWith('text/html')) {
     headers.set('Cache-Control', 'private, no-store')

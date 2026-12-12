@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import {
-  gainToDecibels, makeNoiseSamples, nextWakeTime, volumeToGain
+  gainToDecibels, makeNoiseSamples, nextWakeTime, noiseToWav, volumeToGain
 } from '../services/sleepAudio.js'
 
 const storageKey = 'familyplanner-acoustic-sleep-v1'
@@ -11,16 +11,30 @@ const status = ref('')
 const error = ref('')
 const playing = ref(false)
 const starting = ref(false)
+const paused = ref(false)
 const volumeGain = computed(() => volumeToGain(settings.volume))
 const volumeDecibels = computed(() => volumeGain.value === 0
   ? 'Muted (−∞ dB)'
   : `${gainToDecibels(volumeGain.value).toFixed(1)} dB`)
-let context
-let source
-let gain
+const sampleRate = 44100
+let audio
+let audioUrl
+let samples
 let wakeAt
 let timer
 let disposed = false
+let playbackVersion = 0
+const mediaActions = new Set()
+
+function setMediaAction(action, handler) {
+  try {
+    navigator.mediaSession.setActionHandler(action, handler)
+    if (handler) mediaActions.add(action)
+    else mediaActions.delete(action)
+  } catch (cause) {
+    console.warn(`Media control "${action}" is unavailable.`, cause)
+  }
+}
 
 function validSettings(value) {
   return value && typeof value === 'object' &&
@@ -48,26 +62,31 @@ function saveSchedule() {
 
 function stopSound(message) {
   clearTimeout(timer)
-  if (source) {
-    source.stop()
-    source.disconnect()
-    source = null
+  playbackVersion++
+  if (audio) {
+    const oldAudio = audio
+    audio = null
+    oldAudio.pause()
+    oldAudio.removeAttribute('src')
+    oldAudio.load()
   }
-  if (context) {
-    const closingContext = context
-    context = null
-    closingContext.onstatechange = null
-    void closingContext.close().catch(() => {
-      error.value = 'Could not release the audio device. Reload the page if audio continues.'
-    })
+  if (audioUrl) {
+    URL.revokeObjectURL(audioUrl)
+    audioUrl = null
   }
-  gain = null
+  samples = null
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.playbackState = 'none'
+    navigator.mediaSession.metadata = null
+    for (const action of mediaActions) setMediaAction(action, null)
+  }
   playing.value = false
+  paused.value = false
   status.value = message
 }
 
 function checkWakeTime() {
-  if (!source) return
+  if (!audio) return
   const remaining = wakeAt.getTime() - Date.now()
   if (remaining <= 0) {
     stopSound('Sound stopped at your wake time.')
@@ -77,38 +96,71 @@ function checkWakeTime() {
   }
 }
 
+function playingStatus() {
+  return `Sound playing until ${wakeAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`
+}
+
+async function resumeSound() {
+  if (!audio) return
+  checkWakeTime()
+  if (!audio) return
+  const currentAudio = audio
+  const version = playbackVersion
+  try {
+    await currentAudio.play()
+  } catch {
+    if (audio === currentAudio && version === playbackVersion) {
+      paused.value = true
+      error.value = 'Could not resume audio. Select Resume sound to try again.'
+    }
+  }
+}
+
 async function startSound() {
   if (starting.value || playing.value || !form.value.reportValidity()) return
   saveSettings()
   starting.value = true
   status.value = 'Starting sound...'
   try {
-    const AudioContext = window.AudioContext || window.webkitAudioContext
-    if (!AudioContext) throw new Error('Audio playback is not supported in this browser.')
-    context = new AudioContext()
-    const startingContext = context
-    await startingContext.resume()
-    if (disposed) return
-    if (startingContext.state !== 'running') throw new Error('Audio could not start. Check your browser and device settings.')
     wakeAt = nextWakeTime(settings.wakeTime)
-    const buffer = context.createBuffer(1, context.sampleRate * 20, context.sampleRate)
-    buffer.copyToChannel(makeNoiseSamples(settings.noise, buffer.length, context.sampleRate), 0)
-    gain = context.createGain()
-    gain.gain.value = volumeGain.value
-    const newSource = context.createBufferSource()
-    newSource.buffer = buffer
-    newSource.loop = true
-    newSource.loopStart = 0.1
-    newSource.connect(gain).connect(context.destination)
-    newSource.start()
-    source = newSource
-    context.onstatechange = () => {
-      if (context && context.state !== 'running' && source) {
-        status.value = 'Audio is interrupted by your browser or device. Stop and start it again to resume.'
-      }
+    samples = makeNoiseSamples(settings.noise, sampleRate * 20, sampleRate).subarray(sampleRate / 10)
+    audioUrl = URL.createObjectURL(noiseToWav(samples, sampleRate, volumeGain.value))
+    const newAudio = new Audio(audioUrl)
+    audio = newAudio
+    newAudio.loop = true
+    newAudio.onplay = () => {
+      if (audio !== newAudio || newAudio.paused) return
+      paused.value = false
+      status.value = playingStatus()
+      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'
     }
+    newAudio.onpause = () => {
+      if (audio !== newAudio || !newAudio.paused) return
+      paused.value = true
+      status.value = 'Sound paused. Resume it before your wake time.'
+      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'
+    }
+    newAudio.onerror = () => {
+      if (audio !== newAudio) return
+      stopSound('')
+      error.value = 'Audio playback failed. Start the sound again to retry.'
+    }
+    await newAudio.play()
+    if (disposed || audio !== newAudio) return
     playing.value = true
-    status.value = `Sound playing until ${wakeAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`
+    status.value = playingStatus()
+    if ('mediaSession' in navigator) {
+      if ('MediaMetadata' in window) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: `${settings.noise[0].toUpperCase()}${settings.noise.slice(1)} noise`,
+          artist: 'Acoustic Sleep'
+        })
+      }
+      setMediaAction('play', () => void resumeSound())
+      setMediaAction('pause', () => audio?.pause())
+      setMediaAction('stop', () => stopSound('Sound stopped.'))
+      navigator.mediaSession.playbackState = 'playing'
+    }
     checkWakeTime()
   } catch (cause) {
     stopSound('')
@@ -118,8 +170,26 @@ async function startSound() {
   }
 }
 
-function updateVolume() {
-  if (gain) gain.gain.value = volumeGain.value
+async function updateVolume() {
+  if (!audio) return
+  saveSettings()
+  const currentAudio = audio
+  const version = ++playbackVersion
+  const wasPaused = currentAudio.paused
+  const oldUrl = audioUrl
+  audioUrl = URL.createObjectURL(noiseToWav(samples, sampleRate, volumeGain.value))
+  currentAudio.src = audioUrl
+  URL.revokeObjectURL(oldUrl)
+  if (!wasPaused) {
+    try {
+      await currentAudio.play()
+    } catch {
+      if (audio === currentAudio && version === playbackVersion) {
+        paused.value = true
+        error.value = 'Could not apply the volume while playing. Select Resume sound to try again.'
+      }
+    }
+  }
 }
 
 onMounted(() => {
@@ -170,21 +240,22 @@ onUnmounted(() => {
           </fieldset>
           <label class="volume">
             <span>Volume <span class="volume-value" aria-hidden="true">{{ volumeDecibels }}</span></span>
-            <input v-model.number="settings.volume" type="range" min="0" max="100" step="1"
+            <input v-model.number="settings.volume" type="range" min="0" max="100" step="1" :disabled="starting"
               :aria-valuetext="`${settings.volume} percent, ${volumeDecibels} digital gain`"
-              aria-describedby="volume-help" @input="updateVolume" @change="playing && saveSettings()">
+              aria-describedby="volume-help" @change="updateVolume">
           </label>
           <p id="volume-help" class="volume-help">Digital gain relative to the generated sound, not measured speaker loudness.</p>
         </section>
         <div class="actions">
           <button type="submit" class="secondary" :disabled="playing || starting">Save schedule</button>
           <button type="button" :disabled="playing || starting" @click="startSound">Start sound</button>
+          <button v-if="playing && paused" type="button" @click="resumeSound">Resume sound</button>
           <button type="button" class="secondary" :disabled="!playing" @click="stopSound('Sound stopped.')">Stop sound</button>
         </div>
         <p v-if="status" class="status" role="status" aria-live="polite">{{ status }}</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
       </form>
-      <p class="note">Settings are saved only in this browser on this device. Start the sound yourself; it stops at the next wake time. Sound continues when you switch pages in this app. Keep the app open and your device awake. Browser or device restrictions may interrupt playback or delay stopping.</p>
+      <p class="note">Settings are saved only in this browser on this device. Start the sound yourself; it stops at the next wake time. Sound can continue when you switch pages or lock your screen. Keep the app open: browser or device restrictions may interrupt playback or delay stopping. Volume changes apply when you release the slider.</p>
     </div>
   </main>
 </template>
