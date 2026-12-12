@@ -54,6 +54,9 @@ class FamilySession(Base):
     user_id = Column(String(36), ForeignKey("users.id"), nullable=False)
     active_family_id = Column(String(36), ForeignKey("families.id"), nullable=True)
     expires_at = Column(DateTime, nullable=False)
+    is_revoked = Column(Boolean, default=False, nullable=False)
+    token = Column(String(64), unique=True, nullable=False)  # Unhashed token for retrieval
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     # Relationships
     user = relationship("User", back_populates="sessions")
@@ -66,6 +69,9 @@ class EmailToken(Base):
     email = Column(String(255), nullable=False)
     family_id = Column(String(36), ForeignKey("families.id"), nullable=True)
     expires_at = Column(DateTime, nullable=False)
+    is_used = Column(Boolean, default=False, nullable=False)
+    token = Column(String(64), unique=True, nullable=False)  # Unhashed token for sending in email
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
 
 class FamilyPlanner(Base):
@@ -73,7 +79,8 @@ class FamilyPlanner(Base):
 
     family_id = Column(String(36), ForeignKey("families.id"), primary_key=True)
     state_json = Column(Text, nullable=False)  # JSON string of planner state
-    updated_at = Column(String(30), nullable=True)  # ISO format timestamp
+    revision = Column(Integer, default=0, nullable=False)  # For conflict detection
+    updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     # Relationships
     family = relationship("Family", back_populates="planner")

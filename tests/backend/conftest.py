@@ -1,51 +1,82 @@
 """
 Pytest configuration and fixtures for backend tests.
 """
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-import os
 import sys
-
-# Add backend to path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../../src/backend'))
-
-from app.database import Base, get_db
-from app.main import app
+import os
 
 
-# Use SQLite in-memory database for tests
+def pytest_configure(config):
+    """Configure pytest before test collection."""
+    # Set testing mode BEFORE collecting tests
+    os.environ["TESTING"] = "true"
+    os.environ["DATABASE_URL"] = "sqlite:///:memory:"
+    
+    # Add backend to path
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../../src/backend'))
+
+
+import pytest
+
+
 SQLALCHEMY_DATABASE_URL = "sqlite:///:memory:"
-
-engine = create_engine(
-    SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
-)
-TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-
-
-def override_get_db():
-    try:
-        db = TestingSessionLocal()
-        yield db
-    finally:
-        db.close()
 
 
 @pytest.fixture(scope="function")
-def db():
-    """Create a fresh database for each test."""
+def db_engine():
+    """Create a fresh in-memory database engine for each test."""
+    from sqlalchemy import create_engine
+    from app.database import Base
+    
+    engine = create_engine(
+        SQLALCHEMY_DATABASE_URL, 
+        connect_args={"check_same_thread": False}
+    )
+    # Create all tables
     Base.metadata.create_all(bind=engine)
-    yield TestingSessionLocal()
+    yield engine
+    # Cleanup
     Base.metadata.drop_all(bind=engine)
 
 
 @pytest.fixture(scope="function")
-def client(db):
+def db_session(db_engine):
+    """Create a fresh database session for each test."""
+    from sqlalchemy.orm import sessionmaker
+    
+    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=db_engine)
+    db = TestingSessionLocal()
+    yield db
+    db.close()
+
+
+@pytest.fixture(scope="function")
+def db(db_session):
+    """Alias for db_session for backward compatibility."""
+    return db_session
+
+
+@pytest.fixture(scope="function")
+def client(db_session):
     """Create a test client with the test database."""
+    from fastapi.testclient import TestClient
+    from app.database import get_db
+    from app.main import app
+    
+    # Override get_db to use test session
+    def override_get_db():
+        try:
+            yield db_session
+        finally:
+            pass  # Keep session open for test assertions
+    
     app.dependency_overrides[get_db] = override_get_db
-    with TestClient(app) as test_client:
-        yield test_client
+    
+    # Create test client
+    test_client = TestClient(app)
+    
+    yield test_client
+    
+    # Cleanup
     app.dependency_overrides.clear()
 
 

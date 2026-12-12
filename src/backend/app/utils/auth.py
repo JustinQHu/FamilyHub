@@ -34,7 +34,7 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     return encoded_jwt
 
 
-def create_email_verification_token(email: str, db: Session) -> str:
+def create_email_verification_token(email: str, db: Session):
     """Create an email verification token and store it in database."""
     token = secrets.token_hex(32)
     token_hash = _hash_token(token)
@@ -43,13 +43,17 @@ def create_email_verification_token(email: str, db: Session) -> str:
     
     email_token = EmailToken(
         token_hash=token_hash,
+        token=token,
         email=email,
-        expires_at=expires_at
+        expires_at=expires_at,
+        is_used=False
     )
     db.add(email_token)
     db.commit()
+    db.refresh(email_token)
     
-    return token
+    # Return object with token attribute for compatibility
+    return email_token
 
 
 def verify_email_token(token: str, db: Session) -> Optional[str]:
@@ -58,19 +62,21 @@ def verify_email_token(token: str, db: Session) -> Optional[str]:
     
     email_token = db.query(EmailToken).filter(
         EmailToken.token_hash == token_hash,
-        EmailToken.expires_at > datetime.now(timezone.utc)
+        EmailToken.expires_at > datetime.now(timezone.utc),
+        EmailToken.is_used == False
     ).first()
     
     if email_token:
         email = email_token.email
-        db.delete(email_token)
+        # Mark as used
+        email_token.is_used = True
         db.commit()
         return email
     
     return None
 
 
-def create_session_token(user: User, family_id: Optional[str], db: Session) -> str:
+def create_session_token(user: User, family_id: Optional[str], db: Session):
     """Create a session token and store it in database."""
     token = secrets.token_hex(32)
     token_hash = _hash_token(token)
@@ -79,14 +85,18 @@ def create_session_token(user: User, family_id: Optional[str], db: Session) -> s
     
     session = FamilySession(
         token_hash=token_hash,
+        token=token,
         user_id=user.id,
         active_family_id=family_id,
-        expires_at=expires_at
+        expires_at=expires_at,
+        is_revoked=False
     )
     db.add(session)
     db.commit()
+    db.refresh(session)
     
-    return token
+    # Return object with token attribute for compatibility
+    return session
 
 
 def verify_session_token(token: str, db: Session) -> Optional[tuple[User, Optional[str]]]:
@@ -95,7 +105,8 @@ def verify_session_token(token: str, db: Session) -> Optional[tuple[User, Option
     
     session = db.query(FamilySession).filter(
         FamilySession.token_hash == token_hash,
-        FamilySession.expires_at > datetime.now(timezone.utc)
+        FamilySession.expires_at > datetime.now(timezone.utc),
+        FamilySession.is_revoked == False
     ).first()
     
     if session:

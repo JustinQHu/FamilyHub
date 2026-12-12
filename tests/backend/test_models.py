@@ -102,13 +102,17 @@ def test_family_session_model(db):
     
     session = FamilySession(
         token_hash="test_token_hash_123",
+        token="test_unhashed_token_123",
         user_id=user.id,
         active_family_id=family.id,
-        expires_at=datetime.utcnow() + timedelta(days=7)
+        expires_at=datetime.utcnow() + timedelta(days=7),
+        is_revoked=False
     )
     db.add(session)
     db.commit()
     
     assert session.token_hash == "test_token_hash_123"
+    assert session.token == "test_unhashed_token_123"
     assert session.user_id == user.id
     assert session.active_family_id == family.id
+    assert session.is_revoked == False

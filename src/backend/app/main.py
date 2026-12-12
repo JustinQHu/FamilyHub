@@ -42,9 +42,12 @@ app.add_middleware(
 # Initialize database
 @app.on_event("startup")
 async def startup_event():
-    logger.info("Initializing database...")
-    init_db()
-    logger.info("Database initialized")
+    import os
+    # Skip database initialization if running tests
+    if os.getenv("TESTING") != "true":
+        logger.info("Initializing database...")
+        init_db()
+        logger.info("Database initialized")
 
 
 # Include API routers
