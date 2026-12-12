@@ -62,6 +62,10 @@ It supports **multi-tenant email authentication** with family management and inv
 
 The public landing page (`/`) introduces FamilyHub (About, Team, Pricing) and links to Log in and Register. The auth pages own all sign-in logic: **Register** (`/register`): email → emailed code → name and password. **Log in** (`/login`): email and password. Success opens App Home (`/app`), where you create a family or open a tool. Signed-out visits to protected pages redirect to `/login`; signed-in visits to `/login` or `/register` redirect to `/app`.
 
+### Navigation & Profile Menu
+
+The left nav is a collapsed icon rail that expands over the page on mouse hover or keyboard focus (always expanded as a top bar on narrow screens). It has one item: the active family's name, linking to App Home, where the tool cards live. The profile chip at the top right opens a popover with account info, switch family (2+ families), create another family, invite members (family owners), a dark/light mode toggle, and Log out.
+
 ### Family Management
 
 - Create families and invite other users by email

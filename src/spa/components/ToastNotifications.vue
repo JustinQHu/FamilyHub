@@ -61,13 +61,13 @@ function iconForType(type) {
   align-items: center;
   gap: 1rem;
   padding: 1rem 1.25rem;
-  background: #fff;
+  background: var(--color-surface);
   border-radius: 8px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  border-left: 4px solid #dee2e6;
+  border-left: 4px solid var(--color-border);
   font-weight: 500;
   font-size: 0.95rem;
-  color: #29364e;
+  color: var(--color-text);
   pointer-events: auto;
   animation: slideIn 0.3s ease-out;
 }
@@ -85,7 +85,7 @@ function iconForType(type) {
 
 .toast.success {
   border-left-color: #28a745;
-  background: #f0f9f7;
+  background: var(--color-surface-soft);
 }
 
 .toast.success .toast-icon {
@@ -94,7 +94,7 @@ function iconForType(type) {
 
 .toast.error {
   border-left-color: #dc3545;
-  background: #fff5f5;
+  background: var(--color-danger-soft);
 }
 
 .toast.error .toast-icon {
@@ -103,7 +103,7 @@ function iconForType(type) {
 
 .toast.info {
   border-left-color: #85d9d8;
-  background: #f0fffe;
+  background: var(--color-surface-soft);
 }
 
 .toast.info .toast-icon {
@@ -112,7 +112,7 @@ function iconForType(type) {
 
 .toast.warning {
   border-left-color: #ffc107;
-  background: #fffbf0;
+  background: var(--color-surface-soft);
 }
 
 .toast.warning .toast-icon {
@@ -143,7 +143,7 @@ function iconForType(type) {
   margin-left: 1rem;
   border: none;
   background: transparent;
-  color: #6c757d;
+  color: var(--color-text-muted);
   font-size: 1.5rem;
   line-height: 1;
   cursor: pointer;
@@ -154,7 +154,7 @@ function iconForType(type) {
 }
 
 .toast-close:hover {
-  color: #29364e;
+  color: var(--color-text);
 }
 
 .toast-enter-active,

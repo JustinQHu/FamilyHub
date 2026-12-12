@@ -123,18 +123,18 @@ const submitProfile = () => run(async () => {
 </template>
 
 <style scoped>
-.auth { display: grid; justify-items: center; align-content: start; gap: 2rem; min-height: 100vh; padding: 2rem 1.25rem 4rem; background: radial-gradient(circle at 85% 0%, #e1e6fd, transparent 32rem), #f5f8fc; }
-.brand { display: flex; align-items: center; gap: .65rem; color: #17233c; font-size: 1.25rem; font-weight: 850; text-decoration: none; }
+.auth { display: grid; justify-items: center; align-content: start; gap: 2rem; min-height: 100vh; padding: 2rem 1.25rem 4rem; background: radial-gradient(circle at 85% 0%, var(--color-glow), transparent 32rem), var(--color-background); }
+.brand { display: flex; align-items: center; gap: .65rem; color: var(--color-heading); font-size: 1.25rem; font-weight: 850; text-decoration: none; }
 .brand span { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 12px; background: linear-gradient(135deg, #85d9d8, #a9a7f5); }
-.card { width: min(100%, 430px); padding: clamp(1.5rem, 4vw, 2.25rem); border: 1px solid #dce4f0; border-radius: 22px; background: #fff; box-shadow: 0 18px 48px #22345814; }
-h1 { margin: 0; color: #17233c; font-size: 1.65rem; letter-spacing: -.04em; }
-.card p { color: #5b6980; }
-label { display: block; margin: 1.4rem 0 .4rem; color: #29364e; font-weight: 700; }
+.card { width: min(100%, 430px); padding: clamp(1.5rem, 4vw, 2.25rem); border: 1px solid var(--color-border); border-radius: 22px; background: var(--color-surface); box-shadow: 0 18px 48px #22345814; }
+h1 { margin: 0; color: var(--color-heading); font-size: 1.65rem; letter-spacing: -.04em; }
+.card p { color: var(--color-text-muted); }
+label { display: block; margin: 1.4rem 0 .4rem; color: var(--color-text); font-weight: 700; }
 input, button { width: 100%; min-height: 48px; border-radius: 10px; font: inherit; }
-input { padding: .7rem .8rem; border: 1px solid #c4d0e1; background: #f5f7fc; color: #17233c; }
+input { padding: .7rem .8rem; border: 1px solid var(--color-border-strong); background: var(--color-surface-soft); color: var(--color-heading); }
 button { display: block; margin-top: .8rem; padding: .7rem; border: 0; background: #4658cb; color: #fff; font-weight: 800; cursor: pointer; }
 button:hover:not(:disabled) { background: #3748b3; } button:disabled { opacity: .6; cursor: wait; }
-button.secondary { background: #edf1fa; color: #29364e; } button.secondary:hover:not(:disabled) { background: #dfe6f5; }
+button.secondary { background: var(--color-surface-mute); color: var(--color-text); } button.secondary:hover:not(:disabled) { background: var(--color-surface-mute); }
 a { color: #3849b5; }
 .switch { margin-top: 1.5rem; text-align: center; }
 .card .message { color: #236a59; } .card .error { color: #a23550; }
