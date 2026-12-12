@@ -1,12 +1,14 @@
 from datetime import datetime, timedelta, timezone
 from typing import Optional
+import hashlib
+import hmac
 import jwt
 import secrets
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import EmailToken, FamilySession, User
+from app.models import EmailCode, EmailToken, FamilySession, User
 
 # Password hashing
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -32,6 +34,43 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     to_encode.update({"exp": expire})
     encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
     return encoded_jwt
+
+
+MAX_CODE_ATTEMPTS = 5
+
+
+def _code_hash(email: str, code: str) -> str:
+    """Keyed hash so a leaked table cannot be brute-forced without SECRET_KEY."""
+    message = f"{email.lower()}:{code}".encode()
+    return hmac.new(settings.SECRET_KEY.encode(), message, hashlib.sha256).hexdigest()
+
+
+def create_email_code(email: str, db: Session) -> str:
+    """Create a 6-digit sign-in code (invalidating earlier ones) and return it."""
+    email = email.lower()
+    db.query(EmailCode).filter(EmailCode.email == email, EmailCode.is_used == False).update({"is_used": True})
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    db.add(EmailCode(
+        email=email,
+        code_hash=_code_hash(email, code),
+        expires_at=datetime.utcnow() + timedelta(minutes=settings.EMAIL_VERIFICATION_EXPIRE_MINUTES),
+    ))
+    db.commit()
+    return code
+
+
+def get_active_email_code(email: str, db: Session) -> Optional[EmailCode]:
+    """Latest unused, unexpired code that still has attempts left."""
+    return db.query(EmailCode).filter(
+        EmailCode.email == email.lower(),
+        EmailCode.is_used == False,
+        EmailCode.expires_at > datetime.utcnow(),
+        EmailCode.attempts < MAX_CODE_ATTEMPTS,
+    ).order_by(EmailCode.created_at.desc()).first()
+
+
+def email_code_matches(record: EmailCode, email: str, code: str) -> bool:
+    return hmac.compare_digest(record.code_hash, _code_hash(email, code))
 
 
 def create_email_verification_token(email: str, db: Session):

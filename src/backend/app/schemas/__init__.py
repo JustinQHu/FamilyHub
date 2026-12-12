@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from datetime import datetime
 from typing import Optional, List
 
@@ -8,8 +8,19 @@ class EmailRequest(BaseModel):
     email: EmailStr
 
 
-class LinkToken(BaseModel):
-    token: str
+class VerifyCodeRequest(BaseModel):
+    email: EmailStr
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class RegisterRequest(VerifyCodeRequest):
+    name: str = Field(min_length=1, max_length=100)
+    password: str = Field(min_length=8, max_length=72)  # bcrypt ignores/rejects >72 bytes
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=72)
 
 
 class AccountInfo(BaseModel):

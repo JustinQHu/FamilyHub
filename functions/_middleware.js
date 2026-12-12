@@ -2,6 +2,7 @@ import { hasValidSession, isValidAuthConfiguration } from './_lib/auth.js'
 import { accountConfig, accountSession, isAccountMode } from './_lib/accounts.js'
 import { deploymentMode } from './_lib/deployment-mode.js'
 import { jsonResponse } from './_lib/http.js'
+import { isProxyMode, proxyToBackend } from './_lib/proxy.js'
 
 const LOGIN_PAGE = `<!doctype html>
 <html lang="en">
@@ -121,6 +122,11 @@ export async function onRequest(context) {
   }
 
   if (['/favicon.svg', '/favicon.ico', '/favicon-32x32-v5.png', '/apple-touch-icon-v5.png'].includes(pathname)) {
+    return addSecurityHeaders(await context.next())
+  }
+
+  if (isProxyMode(env)) {
+    if (pathname.startsWith('/api/')) return proxyToBackend(request, env)
     return addSecurityHeaders(await context.next())
   }
 

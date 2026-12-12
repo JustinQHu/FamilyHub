@@ -1,31 +1,64 @@
 <script setup>
-import { onMounted, ref } from 'vue'
-import { accountAction } from '../services/account.js'
+import { ref } from 'vue'
+import { accountAction, login, registerAccount, registerStart, registerVerify } from '../services/account.js'
 
 const props = defineProps({
   account: { type: Object, default: null },
-  verificationToken: { type: String, default: '' },
   busy: { type: Boolean, default: false },
   unsynced: { type: Boolean, default: false }
 })
 
+const view = ref('login') // login | register-email | register-code | register-profile
 const email = ref('')
+const password = ref('')
+const confirmPassword = ref('')
+const code = ref('')
+const name = ref('')
 const familyName = ref('')
 const working = ref(false)
 const message = ref('')
 const error = ref('')
-const linkInfo = ref(null)
 
-onMounted(async () => {
-  if (!props.verificationToken) return
+function show(next) {
+  view.value = next
+  password.value = confirmPassword.value = ''
+  if (next !== 'register-code') code.value = ''
+  message.value = error.value = ''
+}
+
+async function run(task) {
   working.value = true
+  message.value = error.value = ''
   try {
-    linkInfo.value = (await accountAction('inspect-link', { token: props.verificationToken })).link
+    await task()
   } catch (problem) {
-    error.value = problem instanceof Error ? problem.message : 'Could not verify this link.'
+    error.value = problem instanceof Error ? problem.message : 'Something went wrong.'
   } finally {
     working.value = false
   }
+}
+
+const submitLogin = () => run(async () => {
+  await login({ email: email.value.trim(), password: password.value })
+  window.location.assign('/planner/')
+})
+
+const submitRegisterEmail = () => run(async () => {
+  const result = await registerStart(email.value.trim())
+  email.value = result.email
+  view.value = 'register-code'
+  message.value = `Code sent. It expires in ${Math.round(result.expires_in / 60)} minutes.`
+})
+
+const submitRegisterCode = () => run(async () => {
+  await registerVerify({ email: email.value, code: code.value.trim() })
+  view.value = 'register-profile'
+})
+
+const submitProfile = () => run(async () => {
+  if (password.value !== confirmPassword.value) throw new Error('Passwords do not match.')
+  await registerAccount({ email: email.value, code: code.value.trim(), name: name.value.trim(), password: password.value })
+  window.location.assign('/planner/')
 })
 
 async function submit(action, values) {
@@ -34,9 +67,7 @@ async function submit(action, values) {
   error.value = ''
   try {
     await accountAction(action, values)
-    if (action === 'request-link') {
-      message.value = 'Check your email for a secure sign-in link. It expires in 15 minutes.'
-    } else if (action === 'logout') {
+    if (action === 'logout') {
       window.location.assign('/')
     } else {
       window.location.assign('/planner/')
@@ -76,25 +107,60 @@ function signOut() {
         </div>
       </section>
       <section class="card" aria-labelledby="account-heading">
-        <template v-if="verificationToken">
-          <h2 id="account-heading">Finish signing in</h2>
-          <p v-if="linkInfo">Continue as <strong>{{ linkInfo.email }}</strong><template v-if="linkInfo.familyName"> and join {{ linkInfo.familyName }}</template>.</p>
-          <p v-else-if="working">Checking your link…</p>
-          <button type="button" :disabled="working || !linkInfo" @click="submit('confirm-link', { token: verificationToken })">Confirm and continue</button>
-          <a class="back" href="/">Back to sign in</a>
-        </template>
-        <template v-else-if="!account">
-          <h2 id="account-heading">Welcome to FamilyHub</h2>
-          <p>Sign in or create an account with a secure link sent to your email. No password needed.</p>
-          <form @submit.prevent="submit('request-link', { email })">
-            <label for="account-email">Email address</label>
-            <input id="account-email" v-model="email" type="email" autocomplete="email" maxlength="254" required>
-            <button type="submit" :disabled="working">Email me a sign-in link</button>
-          </form>
+        <template v-if="!account">
+          <div class="tabs" role="tablist">
+            <button type="button" role="tab" :aria-selected="view === 'login'" :class="{ active: view === 'login' }" @click="show('login')">Log in</button>
+            <button type="button" role="tab" :aria-selected="view !== 'login'" :class="{ active: view !== 'login' }" @click="show('register-email')">Register</button>
+          </div>
+          <template v-if="view === 'login'">
+            <h2 id="account-heading">Welcome back</h2>
+            <form @submit.prevent="submitLogin">
+              <label for="login-email">Email address</label>
+              <input id="login-email" v-model="email" type="email" autocomplete="email" maxlength="254" required>
+              <label for="login-password">Password</label>
+              <input id="login-password" v-model="password" type="password" autocomplete="current-password" maxlength="72" required>
+              <button type="submit" :disabled="working">Log in</button>
+            </form>
+          </template>
+          <template v-else-if="view === 'register-email'">
+            <h2 id="account-heading">Create your account</h2>
+            <p>Enter your email and we'll send you a verification code.</p>
+            <form @submit.prevent="submitRegisterEmail">
+              <label for="register-email">Email address</label>
+              <input id="register-email" v-model="email" type="email" autocomplete="email" maxlength="254" required>
+              <button type="submit" :disabled="working">Send code</button>
+            </form>
+          </template>
+          <template v-else-if="view === 'register-code'">
+            <h2 id="account-heading">Check your email</h2>
+            <p>Enter the 6-digit code sent to {{ email }}. <a class="back" href="#" @click.prevent="show('register-email')">Change</a></p>
+            <form @submit.prevent="submitRegisterCode">
+              <label for="register-code">Verification code</label>
+              <input id="register-code" v-model="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+                autocomplete="one-time-code" required>
+              <button type="submit" :disabled="working">Verify</button>
+              <button type="button" class="secondary" :disabled="working" @click="submitRegisterEmail">Resend code</button>
+            </form>
+          </template>
+          <template v-else>
+            <h2 id="account-heading">Set up your profile</h2>
+            <p>{{ email }} is verified. Tell us your name and choose a password.</p>
+            <form @submit.prevent="submitProfile">
+              <label for="profile-name">Name</label>
+              <input id="profile-name" v-model="name" autocomplete="name" maxlength="100" required>
+              <label for="profile-password">Password</label>
+              <input id="profile-password" v-model="password" type="password" minlength="8" maxlength="72"
+                autocomplete="new-password" required>
+              <label for="profile-confirm">Confirm password</label>
+              <input id="profile-confirm" v-model="confirmPassword" type="password" minlength="8" maxlength="72"
+                autocomplete="new-password" required>
+              <button type="submit" :disabled="working">Create account</button>
+            </form>
+          </template>
         </template>
         <template v-else>
           <h2 id="account-heading">Your family space</h2>
-          <p>Signed in as {{ account.email }}.</p>
+          <p>Signed in as {{ account.name ? `${account.name} (${account.email})` : account.email }}.</p>
           <a v-if="account.activeFamily" class="button" href="/planner/">Open {{ account.activeFamily.name }}</a>
           <p v-else-if="account.families.length">Choose a family below to open your space.</p>
           <p v-else>Create a family, or open an invitation sent to your email.</p>
@@ -142,7 +208,11 @@ button, .button { display: block; margin-top: .8rem; padding: .7rem; border: 0; 
 button:hover:not(:disabled), .button:hover { background: #3748b3; } button:disabled { opacity: .6; cursor: wait; }
 button.secondary { background: #edf1fa; color: #29364e; } button.secondary:hover:not(:disabled) { background: #dfe6f5; }
 .back { display: inline-block; margin-top: 1rem; color: #3849b5; }
+.card p .back { margin: 0 0 0 .5rem; }
 .card .message { color: #236a59; } .card .error { color: #a23550; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: 1.2rem; }
+.tabs button { margin: 0; background: #edf1fa; color: #29364e; }
+.tabs button.active { background: #4658cb; color: #fff; }
 :focus-visible { outline: 3px solid #7485ed; outline-offset: 3px; }
 @media (max-width: 760px) { main { grid-template-columns: 1fr; margin-top: 3rem; } .features { grid-template-columns: 1fr; } }
 </style>

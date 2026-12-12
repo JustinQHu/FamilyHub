@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pathlib import Path
 import logging
 
@@ -28,7 +28,7 @@ from fastapi.exceptions import RequestValidationError
 
 @app.exception_handler(RateLimitExceeded)
 async def rate_limit_handler(request, exc):
-    return {"detail": "Rate limit exceeded. Please try again later."}
+    return JSONResponse(status_code=429, content={"detail": "Too many attempts. Please try again later."})
 
 # Add CORS middleware
 app.add_middleware(

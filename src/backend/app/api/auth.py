@@ -8,148 +8,126 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.schemas import EmailRequest, LinkToken, ErrorResponse
-from app.models import User, EmailToken, FamilySession
+from app.schemas import EmailRequest, LoginRequest, VerifyCodeRequest, RegisterRequest
+from app.models import User, FamilySession
 from app.utils.auth import (
-    create_email_verification_token, 
-    verify_email_token, 
+    create_email_code,
     create_session_token,
+    email_code_matches,
+    get_active_email_code,
     hash_password,
     verify_password,
 )
-from app.utils.email import send_verification_email
+from app.utils.email import send_verification_code_email
 from app.utils.rate_limit import limiter, RATE_LIMITS
-from app.crud import get_or_create_user
+from app.crud import create_user
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+# Verified against when the email is unknown so response time doesn't reveal accounts
+_DUMMY_HASH = hash_password("not-a-real-password")
 
-@router.post("/request-link")
-@limiter.limit(RATE_LIMITS["auth_request_link"])
-async def request_verification_link(
-    request: Request,
-    email_req: EmailRequest,
-    db: Session = Depends(get_db)
-):
-    """
-    Request an email verification link.
-    
-    Sends a verification link to the provided email address.
-    The link is valid for EMAIL_VERIFICATION_EXPIRE_MINUTES (default 15 minutes).
-    
-    Rate limited to 1 request per minute per IP address.
-    """
-    try:
-        # Validate email format
-        if not email_req.email or "@" not in email_req.email:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid email format"
-            )
-        
-        email_lower = email_req.email.lower().strip()
-        
-        # Check if user already exists (for future "already registered" message)
-        existing_user = db.query(User).filter(User.email == email_lower).first()
-        
-        # Create verification token
-        token_obj = create_email_verification_token(email_lower, db)
-        
-        # Generate verification link
-        verification_link = f"{settings.FRONTEND_URL}/auth/verify?token={token_obj.token}"
-        
-        # Send verification email
-        email_sent = await send_verification_email(email_lower, verification_link)
-        
-        if not email_sent:
-            logger.error(f"Failed to send verification email to {email_lower}")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Failed to send verification email. Please try again later."
-            )
-        
-        logger.info(f"Verification email sent to {email_lower}")
-        
-        return {
-            "message": "Verification link sent to email",
-            "email": email_lower,
-            "expires_in": settings.EMAIL_VERIFICATION_EXPIRE_MINUTES * 60  # seconds
-        }
-    
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error in request_verification_link: {str(e)}")
+
+def _set_session_cookie(response: Response, user: User, db: Session) -> None:
+    session = create_session_token(user, None, db)
+    response.set_cookie(
+        key="session_token",
+        value=session.token,
+        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        httponly=True,
+        secure=not settings.DEBUG,  # HTTPS only in production
+        samesite="lax",
+        path="/"
+    )
+
+
+def _check_code(email: str, code: str, db: Session):
+    """Return the matching code record; count a failed attempt otherwise."""
+    record = get_active_email_code(email, db)
+    if not record:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Verification code expired or too many attempts. Request a new code."
+        )
+    if not email_code_matches(record, email, code):
+        record.attempts += 1
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect verification code.")
+    return record
+
+
+@router.post("/register/start")
+@limiter.limit(RATE_LIMITS["auth_start"])
+async def register_start(request: Request, email_req: EmailRequest, db: Session = Depends(get_db)):
+    """Registration step 1: email a verification code to a not-yet-registered address."""
+    email = email_req.email.lower().strip()
+    user = db.query(User).filter(User.email == email).first()
+    if user and user.password_hash:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists. Please log in."
+        )
+
+    code = create_email_code(email, db)
+    if not await send_verification_code_email(email, code):
+        logger.error("Failed to send verification code to %s", email)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="An error occurred while processing your request"
+            detail="Could not send the verification code. Please try again later."
         )
+    return {"email": email, "expires_in": settings.EMAIL_VERIFICATION_EXPIRE_MINUTES * 60}
 
 
-@router.post("/confirm-link")
-@limiter.limit(RATE_LIMITS["auth_confirm_link"])
-async def confirm_verification_link(
-    request: Request,
-    link: LinkToken,
-    response: Response,
-    db: Session = Depends(get_db)
-):
-    """
-    Confirm an email verification link and create a session.
-    
-    Validates the token, creates or updates the user account,
-    and sets an HTTP-only secure session cookie.
-    
-    Rate limited to 5 attempts per minute per IP address.
-    """
-    try:
-        # Verify token and get email
-        email = verify_email_token(link.token, db)
-        
-        if not email:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired verification link"
-            )
-        
-        email_lower = email.lower().strip()
-        
-        # Get or create user
-        user = get_or_create_user(db, email_lower)
-        
-        # Create session token
-        session_token = create_session_token(user, None, db)
-        
-        # Set HTTP-only secure cookie
-        response.set_cookie(
-            key="session_token",
-            value=session_token.token,
-            max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-            httponly=True,
-            secure=not settings.DEBUG,  # HTTPS only in production
-            samesite="lax",
-            path="/"
-        )
-        
-        logger.info(f"User {email_lower} authenticated successfully")
-        
-        return {
-            "message": "Email verified and session created",
-            "user_id": user.id,
-            "email": user.email,
-            "authenticated": True
-        }
-    
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error in confirm_verification_link: {str(e)}")
+@router.post("/register/verify")
+@limiter.limit(RATE_LIMITS["auth_complete"])
+async def register_verify(request: Request, body: VerifyCodeRequest, db: Session = Depends(get_db)):
+    """Registration step 2: check the emailed code (not consumed until the profile is submitted)."""
+    _check_code(body.email.lower().strip(), body.code, db)
+    return {"verified": True}
+
+
+@router.post("/register")
+@limiter.limit(RATE_LIMITS["auth_complete"])
+async def register(request: Request, body: RegisterRequest, response: Response, db: Session = Depends(get_db)):
+    """Registration step 3: with a valid code, save name + password, create the account, and sign in."""
+    email = body.email.lower().strip()
+    record = _check_code(email, body.code, db)
+
+    user = db.query(User).filter(User.email == email).first()
+    if user and user.password_hash:
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="An error occurred while confirming your email"
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists. Please log in."
         )
+
+    record.is_used = True
+    password_hash = hash_password(body.password)
+    if user:
+        user.name = body.name.strip()
+        user.password_hash = password_hash
+        db.commit()
+    else:
+        user = create_user(db, email, password_hash, body.name.strip())
+
+    _set_session_cookie(response, user, db)
+    logger.info("User %s registered", user.id)
+    return {"authenticated": True, "email": user.email, "name": user.name, "user_id": user.id}
+
+
+@router.post("/login")
+@limiter.limit(RATE_LIMITS["auth_complete"])
+async def login(request: Request, body: LoginRequest, response: Response, db: Session = Depends(get_db)):
+    """Existing users sign in with email and password."""
+    email = body.email.lower().strip()
+    user = db.query(User).filter(User.email == email).first()
+    valid = verify_password(body.password, user.password_hash if user and user.password_hash else _DUMMY_HASH)
+    if not (user and user.password_hash and valid):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password.")
+
+    _set_session_cookie(response, user, db)
+    return {"authenticated": True, "email": user.email, "name": user.name, "user_id": user.id}
 
 
 @router.post("/logout")

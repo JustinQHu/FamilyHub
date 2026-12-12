@@ -21,13 +21,12 @@ const syncStore = useSyncStore()
 const mode = ref('loading')
 const account = ref(null)
 const accountError = ref('')
-const verificationToken = ref('')
 const sync = usePlannerSync({ familyId: () => mode.value === 'accounts' ? account.value?.activeFamily?.id : null })
 const { status, errorMessage, logoutPlanner, loadPlannerData } = sync
 const currentPage = ref(window.location.pathname.startsWith('/sleep') ? 'sleep' : 'planner')
 const appReady = computed(() => mode.value === 'legacy' || (mode.value === 'accounts' && account.value?.activeFamily))
 const showHome = computed(() => mode.value === 'accounts' && (
-  verificationToken.value || !account.value?.activeFamily || currentPage.value === 'home'
+  !account.value?.activeFamily || currentPage.value === 'home'
 ))
 const busy = computed(() => status.value === 'pending' || status.value === 'saving')
 
@@ -75,11 +74,6 @@ async function initializeStores() {
 
 onMounted(async () => {
   window.addEventListener('popstate', updatePage)
-  const fragment = new URLSearchParams(window.location.hash.slice(1))
-  if (fragment.has('verify')) {
-    verificationToken.value = fragment.get('verify') ?? ''
-    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
-  }
   try {
     const result = await getAccount()
     mode.value = result.mode
@@ -102,7 +96,7 @@ onUnmounted(() => window.removeEventListener('popstate', updatePage))
 <template>
   <p v-if="mode === 'loading'" class="startup" role="status">Loading FamilyHub…</p>
   <p v-else-if="mode === 'error'" class="startup" role="alert">{{ accountError }}</p>
-  <HomePage v-if="mode === 'accounts'" v-show="showHome" :account="account" :verification-token="verificationToken"
+  <HomePage v-if="mode === 'accounts'" v-show="showHome" :account="account"
     :busy="busy" :unsynced="status === 'error'" />
   <div v-if="appReady" v-show="!showHome" class="layout">
     <aside class="sidebar">

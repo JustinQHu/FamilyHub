@@ -163,64 +163,34 @@ async def get_email_client() -> EmailProvider:
     return _email_provider
 
 
-async def send_verification_email(to_email: str, verification_link: str) -> bool:
-    """Send account verification email."""
-    subject = "Verify your FamilyHub account"
-    
-    # Text version
+async def send_verification_code_email(to_email: str, code: str) -> bool:
+    """Send the one-time sign-in / registration code."""
+    subject = f"Your FamilyHub verification code: {code}"
+    minutes = settings.EMAIL_VERIFICATION_EXPIRE_MINUTES
+
     text_content = f"""
-Welcome to FamilyHub!
+Your FamilyHub verification code is: {code}
 
-Please verify your email address by clicking the link below:
-{verification_link}
-
-This link will expire in 1 hour.
-
-If you didn't create this account, you can safely ignore this email.
+It expires in {minutes} minutes. If you didn't try to sign in, you can ignore this email.
 
 —
 FamilyHub Team
 """
-    
-    # HTML version
+
     html_content = f"""
 <html>
 <body style="font-family: Arial, sans-serif; color: #333;">
     <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
-        <h2>Welcome to FamilyHub! 👋</h2>
-        
-        <p>Please verify your email address to get started.</p>
-        
-        <div style="margin: 30px 0;">
-            <a href="{verification_link}" 
-               style="background-color: #4CAF50; color: white; padding: 12px 30px; 
-                      text-decoration: none; border-radius: 4px; display: inline-block;">
-                Verify Email
-            </a>
-        </div>
-        
+        <h2>Your FamilyHub verification code</h2>
+        <p style="font-size: 32px; letter-spacing: 6px; font-weight: bold;">{code}</p>
         <p style="color: #999; font-size: 12px;">
-            Or copy and paste this link in your browser:<br>
-            <code>{verification_link}</code>
-        </p>
-        
-        <p style="color: #999; font-size: 12px;">
-            This link will expire in 1 hour.
-        </p>
-        
-        <p style="margin-top: 30px; color: #999; font-size: 12px;">
-            If you didn't create this account, you can safely ignore this email.
-        </p>
-        
-        <hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">
-        <p style="color: #999; font-size: 12px;">
-            © FamilyHub Team
+            It expires in {minutes} minutes. If you didn't try to sign in, you can ignore this email.
         </p>
     </div>
 </body>
 </html>
 """
-    
+
     client = await get_email_client()
     return await client.send_email(to_email, subject, html_content, text_content)
 

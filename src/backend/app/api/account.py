@@ -65,6 +65,7 @@ async def get_account_info(
             "mode": "accounts",
             "account": {
                 "email": user.email,
+                "name": user.name,
                 "userId": user.id,
                 "createdAt": user.created_at.isoformat(),
                 "activeFamily": active_family,

@@ -74,7 +74,10 @@ def client(db_session):
     from fastapi.testclient import TestClient
     from app.database import get_db
     from app.main import app
-    
+    from app.utils.rate_limit import limiter
+
+    # Rate limits are per-IP and shared across tests; they are not what these tests exercise
+    limiter.enabled = False
     # Override get_db to use test session
     def override_get_db():
         try:

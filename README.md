@@ -99,8 +99,10 @@ The Vue SPA uses **Pinia** for reactive state management with a layered architec
 ## 📡 API Endpoints
 
 ### Authentication & Account
-- `POST /api/auth/request-link` - Request email login link
-- `GET /api/auth/verify` - Verify login link token
+- `POST /api/auth/register/start` - Register step 1: email a 6-digit code (409 if the account already exists)
+- `POST /api/auth/register/verify` - Register step 2: check the code
+- `POST /api/auth/register` - Register step 3: code + name + password → creates the account and session
+- `POST /api/auth/login` - Existing users: email + password → session cookie
 - `GET /api/account` - Get user account & active family
 - `POST /api/account/create-family` - Create new family
 - `POST /api/account/invite-member` - Invite user to family
@@ -224,10 +226,9 @@ The frontend and backend run on different ports during local development:
 
 This is configured in:
 
-1. **Frontend**: `src/spa/.env.local`
-   ```env
-   VITE_API_URL=http://localhost:8000
-   ```
+1. **Frontend**: the Vite dev server proxies `/api` → `http://localhost:8000` (`src/spa/vite.config.js`), so the browser only talks to its own origin, exactly like the Cloudflare proxy. Leave `VITE_API_URL` unset (override the proxy target with `BACKEND_URL`).
+
+   In development `EMAIL_PROVIDER=console` prints the registration verification code in the backend log.
 
 2. **Backend**: `src/backend/app/config.py`
    ```python
@@ -391,8 +392,8 @@ FamilyHub/
 
 ### Authentication
 
-- `POST /api/auth/request-link` - Request email verification link
-- `POST /api/auth/confirm-link` - Verify email and create session
+- `POST /api/auth/register/start`, `/register/verify`, `/register` - Email code → name + password → account
+- `POST /api/auth/login` - Email + password → session
 - `POST /api/auth/logout` - Clear session
 
 ### Account & Family Management
@@ -642,7 +643,7 @@ pytest tests/backend/test_health.py::test_health_check  # Specific test
 
 **Test Coverage**:
 - ✅ Health check endpoint
-- ✅ Authentication endpoints (request-link, confirm-link, logout)
+- ✅ Authentication endpoints (register, login, logout)
 - ✅ Account management endpoints
 - ✅ Planner endpoints
 - ✅ Appliances endpoints
@@ -841,10 +842,10 @@ For production, we use a **frontend-backend separation** approach:
    - **Framework**: Vue.js
    - **Build command**: `npm run build`
    - **Build output directory**: `src/spa/dist`
-   - **Environment variables**: (optional)
-     ```
-     VITE_API_URL=https://api.yourdomain.com
-     ```
+   - **Environment variables**: set `BACKEND_URL` (e.g. `https://api.yourdomain.com`) in Pages → Settings → Variables.
+     `functions/_middleware.js` then proxies every `/api/*` request (cookies included) to FastAPI:
+     `Browser → Cloudflare Pages Function proxy → FastAPI`. Don't set `VITE_API_URL`; the SPA stays same-origin.
+     Run the backend with `DEBUG=False` so the session cookie is `Secure`.
 
 3. **Custom Domain**
    - Add custom domain in Pages settings
