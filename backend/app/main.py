@@ -1,0 +1,91 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from pathlib import Path
+import logging
+
+from app.config import settings
+from app.database import init_db
+from app.api import auth, account, planner, appliances, health
+
+# Configure logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+# Create FastAPI app
+app = FastAPI(
+    title=settings.APP_NAME,
+    version=settings.APP_VERSION,
+    debug=settings.DEBUG
+)
+
+# Add CORS middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Initialize database
+@app.on_event("startup")
+async def startup_event():
+    logger.info("Initializing database...")
+    init_db()
+    logger.info("Database initialized")
+
+
+# Include API routers
+app.include_router(health.router, prefix="/api", tags=["health"])
+app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
+app.include_router(account.router, prefix="/api", tags=["account"])
+app.include_router(planner.router, prefix="/api", tags=["planner"])
+app.include_router(appliances.router, prefix="/api", tags=["appliances"])
+
+# Serve Vue SPA static files
+static_dir = Path(__file__).parent.parent / "frontend" / "dist"
+if static_dir.exists():
+    app.mount("/static", StaticFiles(directory=static_dir / "assets"), name="static")
+    logger.info(f"Serving static files from {static_dir}")
+else:
+    logger.warning(f"Static files directory not found at {static_dir}")
+
+
+# Serve SPA index.html for all non-API routes (single-page app routing)
+@app.get("/{full_path:path}")
+async def serve_spa(full_path: str):
+    """
+    Serve the Vue SPA index.html for all routes that are not API routes.
+    This enables client-side routing in the Vue app.
+    """
+    index_file = static_dir / "index.html"
+    if full_path.startswith("api/") or full_path.startswith("static/"):
+        # API routes and static files are handled by their respective handlers
+        return FileResponse(index_file, media_type="text/html")
+    
+    if index_file.exists():
+        return FileResponse(index_file, media_type="text/html")
+    
+    # Fallback: return a simple HTML if index.html doesn't exist
+    return {"message": "FamilyHub API - Build the frontend with 'npm run build' to serve SPA"}
+
+
+@app.get("/")
+async def root():
+    """Serve the main SPA or API info."""
+    index_file = static_dir / "index.html"
+    if index_file.exists():
+        return FileResponse(index_file, media_type="text/html")
+    return {
+        "app": settings.APP_NAME,
+        "version": settings.APP_VERSION,
+        "docs": "/docs",
+        "message": "Build the frontend with 'npm run build' to serve SPA"
+    }
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)

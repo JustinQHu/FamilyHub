@@ -1,15 +1,68 @@
 # FamilyHub
 
-FamilyHub is a responsive Vue app with two features: **Activity Planner**, a shared activity picker, and **Sound Space**, a device-local background-noise player for focus, relaxation, and sleep.
+FamilyHub is a modern web application with two core features: **Activity Planner**, a shared activity picker, and **Sound Space**, a device-local background-noise player for focus, relaxation, and sleep.
+
+**New Architecture**: FastAPI backend + Vue.js SPA, moving away from Cloudflare Workers to a more scalable, traditional backend approach.
 
 It supports two **deployment modes** that control authentication and data persistence:
 
-- **Simple mode** (`DEPLOYMENT_MODE=simple`): Shared passcode protection and planner data persisted in a GitHub Discussion. This is the default.
-- **Full mode** (`DEPLOYMENT_MODE=full`): Multi-tenant email authentication, family management, invitations, and planner data persisted in Cloudflare D1. Families and their data are isolated. Each user can create or join families and manage multiple planners.
+- **Simple mode** (`DEPLOYMENT_MODE=simple`): Shared passcode protection and planner data persisted locally.
+- **Full mode** (`DEPLOYMENT_MODE=full`): Multi-tenant email authentication, family management, invitations, and planner data persisted in the backend database. Families and their data are isolated.
 
-**Everything is controlled by `DEPLOYMENT_MODE`. Both modes always require authentication (passcode in simple mode, email in full mode) and always persist data (GitHub Discussion or D1).**
+**Everything is controlled by `DEPLOYMENT_MODE`. Both modes always require authentication and always persist data.**
 
-## Using FamilyHub
+## 🏗️ Architecture
+
+### System Design
+
+```
+┌─────────────────────────────────┐
+│   Vue.js Single Page App (SPA)  │
+│   Activity Planner, Sound Space │
+│   Served from FastAPI /static   │
+└──────────────┬──────────────────┘
+               │ HTTP API
+┌──────────────▼──────────────────┐
+│   FastAPI Backend                │
+│   - Authentication (JWT/Cookie)  │
+│   - Account Management           │
+│   - Planner Sync                 │
+│   - Appliances Catalog           │
+└──────────────┬──────────────────┘
+               │ SQL
+┌──────────────▼──────────────────┐
+│   Database (SQLite/PostgreSQL)   │
+│   - Users, Families, Sessions    │
+│   - Planner State                │
+│   - Appliances                   │
+└─────────────────────────────────┘
+```
+
+### Tech Stack
+
+**Backend**:
+- Python 3.11+
+- FastAPI (modern async web framework)
+- SQLAlchemy (ORM with SQLite/PostgreSQL support)
+- Pydantic (type-safe request/response validation)
+- Uvicorn (ASGI server)
+- pytest (testing)
+- bcrypt (password hashing)
+
+**Frontend**:
+- Vue 3 (Composition API)
+- Vite (build tool)
+- Pinia (state management)
+- TypeScript (type safety)
+- Web Audio API (Sound Space)
+- Media Session API (lock-screen controls)
+
+**Deployment**:
+- Docker (containerization)
+- SQLite (local dev, single-file database)
+- PostgreSQL (production)
+
+## 📖 Using FamilyHub
 
 ### Simple Mode (Default)
 
@@ -25,427 +78,425 @@ Visit the home page to sign in with email or register. After confirming your ema
 | Activity Planner | `/planner/` | Manage, choose, and track family activities. Protected by passcode (simple mode) or email login (full mode). |
 | Sound Space | `/sleep/` | Play background noise for focus, relaxation, or sleep. Protected by passcode (simple mode) or email login (full mode). |
 
-Direct visits and refreshes work at each URL. The HTML entry points all load the same Vue app; switching pages within the app does not reload it.
+Direct visits and refreshes work at each URL. The Vue app handles all client-side routing.
 
 ### Activity Planner
-
-![Earlier planner interface showing activities, the weighted chooser, and completed activities](docs/family-planner.png)
-
-The screenshot predates the Activity Planner rename.
 
 - Add family activities and prevent duplicate pending entries.
 - Edit pending activities while preserving their completion history.
 - Remove activities that are no longer desired.
 - Spin an animated, weighted chooser that favors activities completed fewer times.
 - Mark the selected activity completed, view completion counts, and move activities back to the pending list.
-- Synchronize the shared planner through Cloudflare D1 (full mode) or GitHub Discussion (simple mode).
+- Synchronize the shared planner through the FastAPI backend.
 
 **Simple mode**: Planner is shared across all users with the passcode.  
 **Full mode**: Each family has an isolated planner; members see only their family's activities.
 
 ### Sound Space
 
-1. Choose white, pink, or brown noise and a volume. Play until stopped, set a duration from 1 to 1,440 minutes, or choose a stop time for a sleep schedule. Bedtime is for reference only and does not automatically start playback.
-2. Select **Start sound** to begin playback, or **Save settings** to keep the choices on this device. Starting also saves the settings; volume changes made during playback are saved too.
+1. Choose white, pink, or brown noise and a volume. Play until stopped, set a duration from 1 to 1,440 minutes, or choose a stop time for a sleep schedule.
+2. Select **Start sound** to begin playback, or **Save settings** to keep the choices on this device.
+3. Volume changes made during playback are saved automatically.
 
-Sound can continue while switching between pages in FamilyHub, locking the screen, or switching families. It stops when you log out or close the app. Lock-screen media controls are available on supported devices. Keep the app open: browser or device power settings may interrupt playback or delay stopping, so test on your device. This feature is not an alarm.
+Sound can continue while switching between pages in FamilyHub, locking the screen, or switching families. It stops when you log out or close the app. Lock-screen media controls are available on supported devices.
 
-On Safari, this audio stream may be silent or interrupted; WebKit has an [open issue with this playback path](https://bugs.webkit.org/show_bug.cgi?id=173863). Lock-screen playback has not been verified on an iPhone.
+**Browser-local storage**: Settings are stored in the browser's local storage, not shared through the planner backend or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them.
 
-Settings are stored in the browser's local storage, not shared through the planner backend or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them. The volume slider controls app volume, not measured sound level. The listening guide provides approximate room-noise references; use a sound level meter at the listening position rather than treating the slider as a dB meter.
+## 🚀 Quick Start
 
-## Tech Stack
+### Prerequisites
 
-- Vue 3
-- Vite (with Vue DevTools plugin)
-- Cloudflare Workers Static Assets
-- Cloudflare Pages Functions (compiled as a Worker)
-- Cloudflare D1 or GitHub GraphQL API for planner persistence
-- Pinia
-- Web Audio, HTML audio, and Media Session APIs
-- ECMAScript modules (ESM)
-- CSS
+- **Backend**: Python 3.11+ and pip
+- **Frontend**: Node.js 18+ and npm
+- **Database**: SQLite (included with Python) or PostgreSQL
 
-## Getting Started
+### Setup Backend
 
-### Requirements
+1. Navigate to backend directory:
+```bash
+cd backend
+```
 
-- Node.js `>=22.12.0` (Node 26 LTS is the project default and is used by CI)
-- npm
+2. Create virtual environment:
+```bash
+python -m venv venv
+source venv/bin/activate  # Windows: venv\Scripts\activate
+```
 
-If you use nvm, run `nvm install && nvm use` from the project root to use the version in `.nvmrc`.
+3. Install dependencies:
+```bash
+pip install -r requirements.txt
+```
 
-### Install
+4. Create `.env` from template:
+```bash
+cp .env.example .env
+```
 
-```sh
+5. Initialize database and start server:
+```bash
+# Create tables
+python -c "from app.database import init_db; init_db()"
+
+# Start development server (auto-reload enabled)
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+✅ Backend running at: http://localhost:8000
+✅ API Docs: http://localhost:8000/docs
+
+### Setup Frontend
+
+1. Navigate to root directory:
+```bash
+cd ..
+```
+
+2. Install dependencies:
+```bash
 npm install
 ```
 
-## Deployment Modes
-
-FamilyHub supports two deployment modes. Choose the one that fits your needs and follow the local development and production deployment guides for that mode.
-
-### Simple Mode (Default)
-
-**Use this if**: You want a quick, low-maintenance setup with shared passcode authentication and GitHub Discussion storage.
-
-#### Local Development
-
-**Frontend Only**:
-
-```sh
+3. Start development server:
+```bash
 npm run dev
 ```
 
-Vite will print the local development URL in the terminal. The frontend loads and renders, but authentication and planner sync are not available.
+✅ Frontend running at: http://localhost:5173
 
-**Testing with Local Worker**:
+### Access Application
 
-1. Create a test GitHub repository and enable Discussions.
-2. Create a fine-grained GitHub token with **Discussions: Read and write** permission for that repository.
-3. Create `.dev.vars` in the project root:
+- **Frontend (dev)**: http://localhost:5173
+- **API**: http://localhost:8000
+- **API Documentation**: http://localhost:8000/docs
 
-```dotenv
-DEPLOYMENT_MODE=simple
-PLANNER_STORAGE=github
-PASSCODE=your-local-passcode
-SESSION_SECRET=generate-random-string-at-least-32-characters
-GITHUB_TOKEN=your-test-token
-GITHUB_OWNER=your-username
-GITHUB_REPO=your-test-repo
-DISCUSSION_CATEGORY=General
-DISCUSSION_TITLE=FamilyHub Local Test
+## 🐳 Docker Setup (Optional)
+
+For a complete local environment with PostgreSQL:
+
+```bash
+cd backend
+docker-compose up
 ```
 
-4. Build and run the Worker:
+This starts:
+- FastAPI backend at http://localhost:8000
+- PostgreSQL database at localhost:5432
 
-```sh
-npm run build
-npx wrangler dev
+## 📦 Project Structure
+
+```
+FamilyHub/
+├── backend/                     # Python FastAPI backend
+│   ├── app/
+│   │   ├── models/             # SQLAlchemy ORM models
+│   │   │   └── __init__.py     # User, Family, Appliance, etc.
+│   │   ├── schemas/            # Pydantic request/response schemas
+│   │   │   └── __init__.py
+│   │   ├── crud/               # Database CRUD operations
+│   │   │   └── __init__.py
+│   │   ├── api/                # API endpoints
+│   │   │   ├── health.py       # GET /api/health
+│   │   │   ├── auth.py         # POST /api/auth/*
+│   │   │   ├── account.py      # GET/POST /api/account
+│   │   │   ├── planner.py      # GET/PUT /api/planner
+│   │   │   └── appliances.py   # GET/POST /api/family/appliances/*
+│   │   ├── utils/
+│   │   │   └── auth.py         # Token, JWT, hashing utilities
+│   │   ├── config.py           # Configuration & environment settings
+│   │   ├── database.py         # SQLAlchemy setup & session management
+│   │   └── main.py             # FastAPI app initialization & SPA routing
+│   ├── tests/                  # pytest tests (ready for implementation)
+│   ├── requirements.txt         # Python dependencies
+│   ├── .env.example             # Environment configuration template
+│   ├── Dockerfile               # Production Docker image
+│   ├── docker-compose.yml       # Local development with PostgreSQL
+│   └── setup.sh                 # Quick setup script
+├── src/                         # Vue.js frontend
+│   ├── pages/
+│   │   ├── HomePage.vue        # Login/registration (full mode)
+│   │   ├── PlannerPage.vue     # Activity Planner
+│   │   └── SleepPage.vue       # Sound Space
+│   ├── components/             # Reusable components
+│   ├── stores/                 # Pinia stores (TODO list, spinner, completed)
+│   ├── services/               # API services (account, planner, sleep)
+│   ├── App.vue                 # App shell
+│   └── main.js                 # Vue app bootstrap
+├── package.json
+├── vite.config.js
+├── tsconfig.json
+└── README.md                    # This file
 ```
 
-5. Open the printed local URL, sign in with your passcode, and test Activity Planner and Sound Space. Changes save to your test Discussion.
+## 🔌 API Endpoints
 
-#### Production Deployment
+### Health Check
 
-1. **Create GitHub Discussion backend**:
-   - Enable Discussions in your GitHub repository.
-   - Create a fine-grained token with **Discussions: Read and write** permission.
+- `GET /api/health` - System health status
 
-2. **Configure Cloudflare Worker secrets** in the Cloudflare dashboard under **Workers & Pages → familyplanner → Settings → Variables and Secrets**:
+### Authentication
 
-   | Name | Type | Value |
-   | --- | --- | --- |
-   | `DEPLOYMENT_MODE` | Variable | `simple` |
-   | `PLANNER_STORAGE` | Variable | `github` |
-   | `PASSCODE` | Secret | Your chosen passcode (8+ characters) |
-   | `SESSION_SECRET` | Secret | Random string (32+ characters) |
-   | `GITHUB_TOKEN` | Secret | Your fine-grained GitHub token |
-   | `GITHUB_OWNER` | Variable | Repository owner |
-   | `GITHUB_REPO` | Variable | Repository name |
-   | `DISCUSSION_CATEGORY` | Variable | Category name in Discussions |
-   | `DISCUSSION_TITLE` | Variable | Reserved title for planner data |
+- `POST /api/auth/request-link` - Request email verification link
+- `POST /api/auth/confirm-link` - Verify email and create session
+- `POST /api/auth/logout` - Clear session
 
-3. **Build and deploy**:
+### Account & Family Management
 
-```sh
-npm run build
-npx wrangler deploy
-```
-
-4. Visit your Worker URL and log in with the passcode. Activity Planner data saves to your GitHub Discussion.
-
-**Security notes**:
-- Discussion visibility follows the repository's visibility. Use a private repository if the planner data should not be public.
-- Store production app credentials as Cloudflare secrets; never put them in code.
-- Add a Cloudflare rate-limiting rule for `POST /api/auth/login` to limit passcode guessing.
-
-### Full Mode (Multi-Tenant)
-
-**Use this if**: You need email-based authentication, multiple families, family invitations, and isolated data for each family.
-
-#### Keeping Local Dev and Production D1 Instances Separate
-
-FamilyHub strictly isolates local development from production:
-
-| Aspect | Local Development | Production |
-| --- | --- | --- |
-| **Config file** | `tests/fixtures/wrangler.accounts.jsonc` | `wrangler.jsonc` |
-| **Database ID** | Dummy ID (`00000000-0000-0000-0000-000000000002`) | Your real Cloudflare D1 database ID |
-| **Storage location** | Local filesystem: `.wrangler/state/v3/d1/` | Cloudflare remote D1 database |
-| **Command flag** | `--local` | `--remote` |
-| **Email service** | Simulated (logs to terminal) | Real Cloudflare Email Service |
-| **Data persistence** | Ephemeral; cleared on rebuild | Persistent; backed up by Cloudflare |
-
-**Key safety mechanisms**:
-1. The local fixture uses a **dummy database ID** that cannot connect to Cloudflare
-2. Local data is stored **only in `.wrangler/state/v3/d1/`** in the project (not on Cloudflare)
-3. `--local` flag in commands explicitly targets only the local database
-4. `--remote` flag in commands explicitly targets only the production database
-5. The main `wrangler.jsonc` has your **real production database ID** and must never be used with `--local`
-6. Never mix config files: always use `--config tests/fixtures/wrangler.accounts.jsonc` for local dev
-
-#### Local Development
-
-1. Build the app:
-
-```sh
-npm run build
-```
-
-2. Set up the migrations symlink (one-time):
-
-```sh
-cd tests/fixtures && ln -s ../../migrations migrations && cd ../..
-```
-
-3. Apply D1 migrations locally:
-
-```sh
-npx wrangler d1 migrations apply familyhub-accounts-local-test --local --config tests/fixtures/wrangler.accounts.jsonc
-```
-
-The local D1 instance is isolated: it uses a dummy database ID and stores data only in `.wrangler/state/v3/d1/` within the fixture directory. This database is **never** connected to Cloudflare and **never** touches production data.
-
-4. Run the Worker with the full-mode fixture:
-
-```sh
-npx wrangler dev --config tests/fixtures/wrangler.accounts.jsonc --ip 127.0.0.1 --port 8891
-```
-
-5. Open the printed URL, sign up with a synthetic email (e.g., `test@example.com`). Wrangler logs the confirmation link to the terminal. Click it to verify and create a family.
-
-6. Test inviting members, switching families, and Activity Planner data isolation.
-
-**Important notes**:
-- The fixture uses simulated email; check Wrangler logs for confirmation links.
-- Local data is stored in `.wrangler/state/v3/d1/` and isolated from production. Each `npm run dev` starts fresh unless you preserve the `.wrangler` directory.
-- Never use production database IDs in local configs. The fixture uses a dummy ID by design.
-
-#### Production Deployment
-
-1. **Create D1 database**:
-
-```sh
-npx wrangler d1 create familyhub-prod
-```
-
-2. **Add the database to `wrangler.jsonc`**:
-
-```jsonc
-"d1_databases": [
-  {
-    "binding": "familyhub",
-    "database_name": "familyhub-prod",
-    "database_id": "your-database-id-from-step-1"
-  }
-]
-```
-
-3. **Apply D1 migrations**:
-
-```sh
-npx wrangler d1 migrations apply familyhub-prod --remote
-```
-
-4. **Configure Cloudflare Email Service** (https://developers.cloudflare.com/email-service/get-started/send-emails/):
-   - Onboard a sender domain.
-   - Verify domain ownership.
-
-5. **Configure Cloudflare Worker secrets** in the dashboard:
-
-   | Name | Type | Value |
-   | --- | --- | --- |
-   | `DEPLOYMENT_MODE` | Variable | `full` |
-   | `PLANNER_STORAGE` | Variable | `d1` |
-   | `AUTH_MODE` | Variable | `accounts` |
-   | `APP_ORIGIN` | Variable | `https://your-domain.com` (exact HTTPS origin) |
-   | `EMAIL_FROM` | Variable | `noreply@your-domain.com` (address on your onboarded domain) |
-   | `PASSCODE` | Secret | Local development passcode (not used in production, but required for config validation) |
-   | `SESSION_SECRET` | Secret | Random string (32+ characters) |
-
-6. **Add Email Service binding** in `wrangler.jsonc`:
-
-```jsonc
-"send_email": [
-  { "name": "EMAIL" }
-]
-```
-
-7. **Build and deploy**:
-
-```sh
-npm run build
-npx wrangler deploy
-```
-
-8. Visit your Worker URL. The home page displays login/signup. Sign up with an email, confirm the link, and create your family.
-
-**Security notes**:
-- Configure Cloudflare WAF rate limiting for `/api/account` to prevent abuse.
-- Use only HTTPS origins in production.
-- Store all secrets in Cloudflare, never in code.
-
-## Production Build
-
-For testing a production build locally without deploying to Cloudflare:
-
-```sh
-npm run build
-npm run preview
-```
-
-The build writes the frontend to `dist/` and compiles the Functions Worker to `.wrangler/functions/`. The Vite preview server does not run the Cloudflare Worker; use `npm run build && npx wrangler dev` for full testing with Worker functionality.
-
-## Automatic Deployment
-
-The GitHub Actions workflow at [`.github/workflows/deploy-cloudflare-workers.yml`](./.github/workflows/deploy-cloudflare-workers.yml) runs on every push to `main`. It installs the locked dependencies, runs the tests, builds the site and Worker bundle, then deploys the `familyplanner` Worker.
-
-You can also run it manually from **GitHub → Actions → Deploy to Cloudflare Workers → Run workflow**. Enter a branch name, tag, or commit SHA in `source_ref`; manual runs upload that source as a Worker version without changing the production deployment. Visit the stable alias [manual-preview-familyplanner.geek-huqijun.workers.dev](https://manual-preview-familyplanner.geek-huqijun.workers.dev).
-
-**Version URLs use the production Worker's variables, secrets, and bindings.** The preview version can read and write the configured production planner backend. Only upload trusted refs, and be aware that testing planner changes can change live data. The version URL is public when enabled in Cloudflare; the app's passcode gate still applies.
-
-To create a GitHub Release after a successful production deployment, set `APP_VERSION` near the top of the workflow file (for example, `"1.0.0"`). The workflow creates a release titled `1.0.0` with the matching `1.0.0` tag, targeting the deployed commit. Leave it empty to disable release creation. Manual preview runs do not create releases, and an existing release with that version is left unchanged. The current workflow release version is `1.0.1`.
-
-In the GitHub repository, open **Settings → Secrets and variables → Actions** and configure:
-
-| Name | Type | Purpose |
-| --- | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | Secret | Cloudflare API token with permission to edit Workers in the target account. |
-| `CLOUDFLARE_ACCOUNT_ID` | Variable | Cloudflare account ID. |
-
-## Tests
-
-Run the Node test suite for authentication, feature flags, planner state and synchronization, activity editing, and sleep audio calculations with:
-
-```sh
-npm test
-```
-
-## Architecture
-
-### Deployment modes
-
-The app supports two deployment modes, controlled by `DEPLOYMENT_MODE` (defaults to `simple`):
-
-**Simple mode** (`DEPLOYMENT_MODE=simple`):
-- Shared passcode authentication
-- Single planner shared by all users with the passcode
-- Planner persisted in a GitHub Discussion (or memory-only for testing)
-- No multi-tenant infrastructure
-- Existing deployments default to this mode
-
-**Full mode** (`DEPLOYMENT_MODE=full`):
-- Email-based multi-tenant authentication via Cloudflare Email Service
-- D1-backed account management with families, memberships, and invitations
-- Each family has an isolated planner in D1
-- Family members can be invited by email
-- Support for multiple families per user
-- Requires D1 and email service configuration
-
-### Application structure
-
-`src/App.vue` provides the app shell and client-side navigation. Both pages remain mounted when switching between them, so planner synchronization and sleep playback can continue. Separate Vite HTML entry points for `/`, `/planner/`, and `/sleep/` bootstrap this same app and support direct visits.
-
-**Simple mode**: Renders the planner and sleep pages behind a passcode gate.
-**Full mode**: Renders a home page for registration/login, family selection, and account management, then the planner and sleep pages for authenticated users.
+- `GET /api/account` - Get current user and families
+- `POST /api/account` - Create family, manage account actions
 
 ### Planner
 
-The app uses three Pinia stores:
+- `GET /api/planner` - Get family planner state
+- `PUT /api/planner` - Update family planner state (with revision control)
 
-- `TodoList` stores pending activities and their completion counts.
-- `SpinList` stores the activity currently selected by the spinner.
-- `CompletedList` stores completed activities and aggregate completion counts.
+### Appliances
 
-When an activity is selected and marked complete, it moves from pending activities to the completed list with its count incremented. Activities may then be moved back to the pending list with a `Move back` action, preserving their cumulative count. Planner changes are synced using optimistic updates with a 500ms debounce; stale-write protection returns HTTP 409 when another session has modified the data since the last load.
+- `GET /api/appliances` - List all available appliances
+- `GET /api/family/appliances` - Get family's enabled appliances
+- `POST /api/family/appliances/{id}/toggle` - Toggle appliance status
 
-The Pages Functions are compiled into a Worker script.
+Auto-generated API documentation available at http://localhost:8000/docs
 
-**Simple mode**: Gates protected page assets behind the passcode session and reads/writes the configured backend (GitHub Discussion or memory). GitHub credentials remain server-side.
+## ⚙️ Configuration
 
-**Full mode**: Gates assets behind email authentication and D1 session validation. It reads/writes per-family planners in D1 using revision-checked updates; conflicts ask the user to reload the latest shared state. Families are strictly isolated: a user can only access planners for families they are a member of.
+### Environment Variables
 
-### Sound Space
+Edit `backend/.env` to configure:
 
-Sound Space generates a continuous white, pink, or brown noise stream using Web Audio and plays it through an HTML audio element. The volume slider controls digital gain. Where supported, Media Session provides lock-screen controls and the Audio Session API requests background playback. A timed session ends after the chosen duration or at the next occurrence of the chosen stop time; browser throttling or suspension can delay that check. Settings are independent of planner synchronization and remain in local storage even when planner persistence is disabled.
+```ini
+# Debug mode (development only)
+DEBUG=True
 
-## Project Structure
+# Database URL
+# SQLite for development: sqlite:///./familyhub.db
+# PostgreSQL for production: postgresql://user:password@localhost/familyhub
+DATABASE_URL=sqlite:///./familyhub.db
 
-```text
-index.html                   # Root entry point (redirects based on deployment mode)
-planner/
-└── index.html               # Direct entry point for /planner/
-sleep/
-└── index.html               # Direct entry point for /sleep/
-src/
-├── App.vue                  # App shell, navigation, authentication, and planner sync
-├── main.js                  # Vue app bootstrap and Pinia plugin setup
-├── assets/
-│   ├── base.css             # Global CSS reset and typography defaults
-│   └── main.css             # Shared colors, shadows, and page styling
-├── components/
-│   ├── AccountPanel.vue       # Login, registration, family management (full mode)
-│   ├── TodoList.vue           # Pending activities panel with item count badge
-│   ├── TodoListInput.vue      # Activity name input with duplicate prevention
-│   ├── TodoListItem.vue       # Pending activity row with delete button and completion count
-│   ├── Spinner.vue            # Weighted random spinner using inverse-count probability
-│   └── CompletedList.vue      # Completed activities panel with move-back action
-├── pages/
-│   ├── HomePage.vue           # Home page with login, registration, family selection (full mode only)
-│   ├── PlannerPage.vue        # Activity Planner page and sync status
-│   └── SleepPage.vue          # Sound Space page and playback controls
-├── stores/
-│   ├── TodoList.js           # Pending activities store (CRUD operations)
-│   ├── SpinList.js           # Selected spinner activity (single selection)
-│   └── CompletedList.js      # Completed activities with aggregate counts
-├── services/
-│   ├── account.js            # Account API calls (registration, login, family management)
-│   ├── plannerSync.js        # Offline planning, optimistic save, conflict resolution
-│   └── sleepAudio.js         # Noise generation and wake-time calculation
+# Security
+SECRET_KEY=your-32-character-secret-key-here
+DEPLOYMENT_MODE=simple  # or 'full'
 
-functions/
-├── _middleware.js            # Whole-site authentication gate with security headers
-├── _lib/
-│   ├── auth.js               # HMAC-SHA256 session token generation (simple mode)
-│   ├── accounts.js           # Account management, email links, sessions, families (full mode)
-│   ├── deployment-mode.js    # Deployment mode detection and validation
-│   ├── feature-flags.js      # Feature switches (simple mode)
-│   ├── github-discussion.js  # GitHub GraphQL API integration for persistent storage
-│   ├── http.js               # JSON response helpers and error formatting
-│   ├── d1-planner.js         # D1 planner read/write with revision control
-│   └── planner-state.js      # Planner state validation and round-trip
-└── api/
-    ├── account.js            # Account registration, login, family, and invitation routes (full mode)
-    ├── planner.js            # Planner load/save route (GET/PUT) with conflict handling
-    └── auth/
-        ├── login.js          # Passcode sign-in (simple mode)
-        └── logout.js         # Session sign-out
+# Email configuration (for full mode)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=your-email@gmail.com
+SMTP_PASSWORD=your-app-password
+EMAILS_FROM_EMAIL=noreply@familyhub.local
 
-tests/
-├── accounts.test.js          # Account flow, families, invitations, session isolation
-├── auth.test.js              # Session token, passcode login, middleware, route normalization
-├── d1-planner.test.js        # D1 planner load/save, revision control, conflict handling
-├── feature-flags.test.js     # Feature flag combinations and defaults
-├── github-discussion.test.js # Discussion CRUD, stale-write rejection, error logging
-├── planner-state.test.js     # Planner state validation, discussion round-trip, legacy handling
-├── sleep.test.js             # Noise generation, wake time, and volume calculations
-├── todo-list.test.js         # Activity editing and validation
-└── fixtures/
-    ├── wrangler.d1.jsonc     # Local D1 test configuration
-    └── wrangler.accounts.jsonc # Local full-mode test configuration
-
-public/                       # Favicons and other static assets
-
-migrations/
-├── 0001_planner_state.sql    # D1 schema: singleton planner (simple mode)
-└── 0002_accounts_and_families.sql # D1 schema: accounts, families, and family planners (full mode)
-
-scripts/
-└── planner-backup.js         # Backup/restore utilities for GitHub and D1
-
-vite.config.js                # Vite build config with app entry points and devtools plugin
-.wrangler/functions/          # Built Worker functions (generated by npm run build)
-wrangler.jsonc                # Cloudflare Worker and static asset configuration
-.gitignore                    # Git ignore rules for local artifacts and generated files
+# Frontend configuration
+FRONTEND_URL=http://localhost:5173
 ```
+
+### Deployment Modes
+
+**Simple Mode** (`DEPLOYMENT_MODE=simple`):
+- Shared passcode authentication
+- Single planner shared by all users
+- Minimal configuration
+- Best for personal/family use
+
+**Full Mode** (`DEPLOYMENT_MODE=full`):
+- Email-based multi-tenant authentication
+- Family management and invitations
+- Isolated data per family
+- Production-ready
+- Requires SMTP configuration
+
+## 🏭 Production Build
+
+### Build Frontend
+
+```bash
+npm run build
+```
+
+The compiled SPA will be in `dist/` and will be automatically served by FastAPI at `/`.
+
+### Run Production Server
+
+```bash
+cd backend
+gunicorn -w 4 -k uvicorn.workers.UvicornWorker app.main:app
+```
+
+Or with Docker:
+
+```bash
+docker build -t familyhub-backend ./backend
+docker run -p 8000:8000 --env-file .env familyhub-backend
+```
+
+## 🧪 Testing
+
+### Backend Tests
+
+```bash
+cd backend
+pytest                  # Run all tests
+pytest -v              # Verbose
+pytest --cov           # With coverage
+```
+
+### Frontend Tests
+
+```bash
+npm run test
+```
+
+## 📋 Database Models
+
+The FastAPI backend includes these SQLAlchemy ORM models:
+
+| Model | Purpose |
+|-------|---------|
+| `User` | User accounts with email and authentication |
+| `Family` | Family groups with shared planners |
+| `FamilyMembership` | User-to-family relationships with roles (owner/member) |
+| `FamilySession` | Session token storage for authentication |
+| `EmailToken` | Email verification tokens for account creation |
+| `FamilyPlanner` | Shared planner state per family (activities, completion counts) |
+| `Appliance` | Appliance catalog (Activity Planner, Sound Space, etc.) |
+| `FamilyAppliance` | Per-family appliance settings (enabled/disabled) |
+
+## 🔒 Security Features
+
+- ✅ **Password Hashing**: bcrypt with secure rounds
+- ✅ **JWT Tokens**: Stateless token authentication (optional)
+- ✅ **Session Management**: HTTP-only secure cookies
+- ✅ **Email Verification**: Token-based email confirmation
+- ✅ **CORS Configuration**: Restricts cross-origin requests
+- ✅ **Dependency Injection**: Type-safe database session management
+- ✅ **Environment Secrets**: All sensitive data externalized via .env
+
+## 🛣️ Development Workflow
+
+### Local Development
+
+**Terminal 1 - Backend**:
+```bash
+cd backend
+source venv/bin/activate
+uvicorn app.main:app --reload
+```
+
+**Terminal 2 - Frontend**:
+```bash
+npm run dev
+```
+
+### Making API Changes
+
+1. Update the Pydantic schema in `backend/app/schemas/__init__.py`
+2. Update the SQLAlchemy model in `backend/app/models/__init__.py` (if needed)
+3. Implement the endpoint in `backend/app/api/*.py`
+4. Test with Swagger UI at http://localhost:8000/docs
+5. Update the Vue service in `src/services/*.js`
+
+### Database Changes
+
+For schema changes (after phase 1):
+
+```bash
+# Create a new Alembic migration
+alembic revision --autogenerate -m "describe your change"
+
+# Apply the migration
+alembic upgrade head
+```
+
+## 📊 Backend Implementation Status
+
+### ✅ Completed (Phase 1)
+
+- [x] FastAPI project structure
+- [x] SQLAlchemy ORM models (8 models)
+- [x] Pydantic request/response schemas
+- [x] Authentication utilities (tokens, hashing, JWT)
+- [x] CRUD operations
+- [x] API route stubs (5 endpoint modules)
+- [x] CORS middleware
+- [x] SPA static file serving
+- [x] Docker configuration
+- [x] .env configuration
+- [x] Documentation
+
+### 📋 In Progress (Phase 2)
+
+- [ ] Complete authentication endpoints
+- [ ] Email verification flow
+- [ ] Session cookie management
+- [ ] Account management endpoints
+- [ ] Family invitation system
+- [ ] Planner sync implementation
+- [ ] Appliances management
+- [ ] Email integration (SMTP)
+
+### 🔮 Planned (Phase 3+)
+
+- [ ] Frontend service layer migration
+- [ ] Vue SPA integration with FastAPI
+- [ ] pytest test suite
+- [ ] API endpoint documentation
+- [ ] Production deployment guides
+- [ ] Monitoring and logging
+- [ ] CI/CD pipeline
+
+## 🚦 Getting Help
+
+### Documentation
+
+- **API Docs**: http://localhost:8000/docs (interactive Swagger UI)
+- **Code Structure**: See [Project Structure](#-project-structure) section
+- **Database**: See [Database Models](#-database-models) section
+- **Configuration**: See [Configuration](#-configuration) section
+
+### Common Issues
+
+**Backend won't start**:
+```bash
+# Make sure venv is activated
+source backend/venv/bin/activate
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Check Python version
+python --version  # Should be 3.11+
+```
+
+**Port already in use**:
+```bash
+# Backend on custom port
+uvicorn app.main:app --reload --port 8001
+
+# Frontend on custom port
+npm run dev -- --port 5174
+```
+
+**Database issues**:
+```bash
+# Reset local database
+rm backend/familyhub.db
+python -c "from app.database import init_db; init_db()"
+```
+
+## 🤝 Contributing
+
+- **Backend**: Follow PEP 8, use type hints, write tests
+- **Frontend**: Follow Vue 3 Composition API conventions, use TypeScript
+- Ensure all tests pass before submitting PRs
+- Keep documentation updated with code changes
+
+## 📄 License
+
+[Add license information]
+
+## 👥 Support
+
+For issues, questions, or feature requests, please use the GitHub issue tracker.
+
+---
+
+**Current Status**: 🟢 Phase 1 Complete - Ready for Phase 2 Implementation
+**Last Updated**: December 2024

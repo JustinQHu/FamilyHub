@@ -1,0 +1,111 @@
+from sqlalchemy import Column, String, Integer, DateTime, Text, Boolean, ForeignKey, Enum, UniqueConstraint
+from sqlalchemy.orm import relationship
+from datetime import datetime
+import uuid
+
+from app.database import Base
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    email = Column(String(255), unique=True, nullable=False, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    # Relationships
+    families = relationship("FamilyMembership", back_populates="user")
+    sessions = relationship("FamilySession", back_populates="user")
+
+
+class Family(Base):
+    __tablename__ = "families"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    name = Column(String(255), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    # Relationships
+    members = relationship("FamilyMembership", back_populates="family", cascade="all, delete-orphan")
+    appliances = relationship("FamilyAppliance", back_populates="family", cascade="all, delete-orphan")
+    planner = relationship("FamilyPlanner", back_populates="family", uselist=False, cascade="all, delete-orphan")
+
+
+class FamilyMembership(Base):
+    __tablename__ = "family_memberships"
+    __table_args__ = (
+        UniqueConstraint('family_id', 'user_id', name='unique_family_user'),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    family_id = Column(String(36), ForeignKey("families.id"), nullable=False)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False)
+    role = Column(String(20), nullable=False)  # "owner" or "member"
+
+    # Relationships
+    family = relationship("Family", back_populates="members")
+    user = relationship("User", back_populates="families")
+
+
+class FamilySession(Base):
+    __tablename__ = "family_sessions"
+
+    token_hash = Column(String(64), primary_key=True)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False)
+    active_family_id = Column(String(36), ForeignKey("families.id"), nullable=True)
+    expires_at = Column(DateTime, nullable=False)
+
+    # Relationships
+    user = relationship("User", back_populates="sessions")
+
+
+class EmailToken(Base):
+    __tablename__ = "email_tokens"
+
+    token_hash = Column(String(64), primary_key=True)
+    email = Column(String(255), nullable=False)
+    family_id = Column(String(36), ForeignKey("families.id"), nullable=True)
+    expires_at = Column(DateTime, nullable=False)
+
+
+class FamilyPlanner(Base):
+    __tablename__ = "family_planners"
+
+    family_id = Column(String(36), ForeignKey("families.id"), primary_key=True)
+    state_json = Column(Text, nullable=False)  # JSON string of planner state
+    updated_at = Column(String(30), nullable=True)  # ISO format timestamp
+
+    # Relationships
+    family = relationship("Family", back_populates="planner")
+
+
+class Appliance(Base):
+    __tablename__ = "appliances"
+
+    id = Column(String(36), primary_key=True)
+    name = Column(String(255), nullable=False, unique=True)
+    description = Column(Text, nullable=False)
+    icon = Column(String(10), nullable=False)
+    category = Column(String(50), nullable=False)
+    enabled_by_default = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    # Relationships
+    families = relationship("FamilyAppliance", back_populates="appliance")
+
+
+class FamilyAppliance(Base):
+    __tablename__ = "family_appliances"
+    __table_args__ = (
+        UniqueConstraint('family_id', 'appliance_id', name='unique_family_appliance'),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    family_id = Column(String(36), ForeignKey("families.id"), nullable=False)
+    appliance_id = Column(String(36), ForeignKey("appliances.id"), nullable=False)
+    enabled = Column(Boolean, default=True, nullable=False)
+    enabled_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    # Relationships
+    family = relationship("Family", back_populates="appliances")
+    appliance = relationship("Appliance", back_populates="families")
