@@ -1,11 +1,22 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import PlannerPage from './pages/PlannerPage.vue'
+import PlannerPageNew from './pages/PlannerPageNew.vue'
 import SleepPage from './pages/SleepPage.vue'
 import HomePage from './pages/HomePage.vue'
 import AccountPanel from './components/AccountPanel.vue'
+import ToastNotifications from './components/ToastNotifications.vue'
 import { accountAction, getAccount } from './services/account.js'
 import { usePlannerSync } from './services/plannerSync'
+import { useFamilyStore } from './stores/FamilyStore'
+import { usePlannerItemsStore } from './stores/PlannerItemsStore'
+import { useAppliancesStore } from './stores/AppliancesStore'
+import { useSyncStore } from './stores/SyncStore'
+
+// Initialize stores
+const familyStore = useFamilyStore()
+const plannerItemsStore = usePlannerItemsStore()
+const appliancesStore = useAppliancesStore()
+const syncStore = useSyncStore()
 
 const mode = ref('loading')
 const account = ref(null)
@@ -46,6 +57,22 @@ async function logout() {
   }
 }
 
+async function initializeStores() {
+  try {
+    // Load family information
+    await familyStore.loadFamily()
+    
+    // Load planner items for the active family
+    if (familyStore.currentFamily) {
+      await plannerItemsStore.loadItems()
+      await appliancesStore.loadAppliances()
+      await appliancesStore.loadFavorites()
+    }
+  } catch (err) {
+    syncStore.setError(err)
+  }
+}
+
 onMounted(async () => {
   window.addEventListener('popstate', updatePage)
   const fragment = new URLSearchParams(window.location.hash.slice(1))
@@ -58,7 +85,12 @@ onMounted(async () => {
     mode.value = result.mode
     account.value = result.account ?? null
     updatePage()
-    if (appReady.value) void loadPlannerData()
+    
+    // Initialize stores after account is loaded
+    if (appReady.value) {
+      await initializeStores()
+      void loadPlannerData()
+    }
   } catch (error) {
     accountError.value = error instanceof Error ? error.message : 'Could not load FamilyHub.'
     mode.value = 'error'
@@ -101,10 +133,13 @@ onUnmounted(() => window.removeEventListener('popstate', updatePage))
       </p>
     </aside>
     <div class="content">
-      <PlannerPage v-show="currentPage === 'planner'" :sync="sync" />
+      <PlannerPageNew v-show="currentPage === 'planner'" :sync="sync" />
       <SleepPage v-show="currentPage === 'sleep'" />
     </div>
   </div>
+
+  <!-- Global toast notifications -->
+  <ToastNotifications />
 </template>
 
 <style scoped>
