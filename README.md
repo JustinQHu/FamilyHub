@@ -4,10 +4,8 @@ FamilyHub is a responsive Vue app with two features: **Activity Planner**, a sha
 
 It supports two **deployment modes** that control authentication and data persistence:
 
-- **Simple mode** (`DEPLOYMENT_MODE=simple`): Shared passcode protection and planner data persisted in a GitHub Discussion. This is the default and preserves existing deployments.
+- **Simple mode** (`DEPLOYMENT_MODE=simple`): Shared passcode protection and planner data persisted in a GitHub Discussion. This is the default.
 - **Full mode** (`DEPLOYMENT_MODE=full`): Multi-tenant email authentication, family management, invitations, and planner data persisted in Cloudflare D1. Families and their data are isolated. Each user can create or join families and manage multiple planners.
-
-Switch modes by setting `DEPLOYMENT_MODE` and redeploying. Existing simple-mode deployments and their GitHub Discussion data remain unaffected until an explicit cutover. Full mode requires D1, Cloudflare Email Service, and account infrastructure; simple mode works with just a passcode and optional GitHub integration.
 
 **Everything is controlled by `DEPLOYMENT_MODE`. Both modes always require authentication (passcode in simple mode, email in full mode) and always persist data (GitHub Discussion or D1).**
 
@@ -83,17 +81,72 @@ If you use nvm, run `nvm install && nvm use` from the project root to use the ve
 npm install
 ```
 
-### Development
+## Local Development
+
+### Frontend Only (Vite)
 
 ```sh
 npm run dev
 ```
 
-> Vite alone does not run the authentication or planner API. To test those features, use [Run Locally with Workers](#run-locally-with-workers). For a local-only frontend, temporarily disable both switches in [`feature-flags.js`](./functions/_lib/feature-flags.js); planner changes then last only until reload. Restore the desired switches before deploying.
+Vite will print the local development URL in the terminal. The frontend loads and renders, but authentication and planner sync are not available without the Worker.
 
-Vite will print the local development URL in the terminal.
+### Local Testing with Workers
 
-### Production Build
+#### Simple Mode
+
+1. Create a test GitHub repository and enable Discussions.
+2. Create a fine-grained GitHub token with **Discussions: Read and write** permission for that repository.
+3. Create `.dev.vars` in the project root:
+
+```dotenv
+DEPLOYMENT_MODE=simple
+PLANNER_STORAGE=github
+PASSCODE=your-local-passcode
+SESSION_SECRET=generate-random-string-at-least-32-characters
+GITHUB_TOKEN=your-test-token
+GITHUB_OWNER=your-username
+GITHUB_REPO=your-test-repo
+DISCUSSION_CATEGORY=General
+DISCUSSION_TITLE=FamilyHub Local Test
+```
+
+4. Build and run the Worker:
+
+```sh
+npm run build
+npx wrangler dev
+```
+
+5. Open the printed local URL, sign in with your passcode, and test Activity Planner and Sound Space. Changes save to your test Discussion.
+
+#### Full Mode
+
+1. Build the app:
+
+```sh
+npm run build
+```
+
+2. Apply D1 migrations locally:
+
+```sh
+npx wrangler d1 migrations apply familyhub-local --local --config tests/fixtures/wrangler.accounts.jsonc
+```
+
+3. Run the Worker with the full-mode fixture:
+
+```sh
+npx wrangler dev --config tests/fixtures/wrangler.accounts.jsonc --ip 127.0.0.1 --port 8891
+```
+
+4. Open the printed URL, sign up with a synthetic email (e.g., `test@example.com`). Wrangler logs the confirmation link to the terminal. Click it to verify and create a family.
+
+5. Test inviting members, switching families, and Activity Planner data isolation.
+
+**Note**: The fixture uses simulated email; check Wrangler logs for confirmation links.
+
+## Production Build
 
 ```sh
 npm run build
@@ -107,233 +160,109 @@ The build writes the frontend to `dist/` and compiles the Functions Worker to `.
 npm run preview
 ```
 
-The Vite development server and preview server do not run the Cloudflare Worker. When enabled, the passcode gate and planner sync are provided by the Worker deployment.
+The Vite preview server does not run the Cloudflare Worker. Use `npm run build && npx wrangler dev` for full testing.
 
-## Cloudflare Workers Setup
+## Cloudflare Deployment
 
-The app is deployed as a Cloudflare Worker named `familyplanner`, with Vite's output in `dist/` served as static assets. The existing Worker name is retained after the FamilyHub rename to preserve the deployment. The build compiles the `functions/` routes into a Worker script. Wrangler runs the Worker before serving assets so both app pages and their bundles stay protected.
+The app is deployed as a Cloudflare Worker named `familyplanner`, with Vite's output in `dist/` served as static assets. The build compiles the `functions/` routes into a Worker script.
 
-The Worker name is set in [`wrangler.jsonc`](./wrangler.jsonc). If your existing Worker uses a different name, change it there before deploying. Manual workflow runs upload a version of the existing `familyplanner` Worker and expose it at the `manual-preview-familyplanner` Version URL.
+### Simple Mode Deployment
 
-### Planner Storage
+1. **Create GitHub Discussion backend**:
+   - Enable Discussions in your GitHub repository.
+   - Create a fine-grained token with **Discussions: Read and write** permission.
 
-The app supports two backends for planner data:
+2. **Configure Cloudflare Worker secrets** in the Cloudflare dashboard under **Workers & Pages → familyplanner → Settings → Variables and Secrets**:
 
-| Mode | Backend | Configuration | Use Case |
-| --- | --- | --- | --- |
-| Simple | GitHub Discussion | `PLANNER_STORAGE=github` | Existing deployments; shared passcode access only. |
-| Full | Cloudflare D1 | `PLANNER_STORAGE=d1` and `DEPLOYMENT_MODE=full` | Multi-tenant production; email authentication, family isolation, and persistent data. |
+   | Name | Type | Value |
+   | --- | --- | --- |
+   | `DEPLOYMENT_MODE` | Variable | `simple` |
+   | `PLANNER_STORAGE` | Variable | `github` |
+   | `PASSCODE` | Secret | Your chosen passcode (8+ characters) |
+   | `SESSION_SECRET` | Secret | Random string (32+ characters) |
+   | `GITHUB_TOKEN` | Secret | Your fine-grained GitHub token |
+   | `GITHUB_OWNER` | Variable | Repository owner |
+   | `GITHUB_REPO` | Variable | Repository name |
+   | `DISCUSSION_CATEGORY` | Variable | Category name in Discussions |
+   | `DISCUSSION_TITLE` | Variable | Reserved title for planner data |
 
-**D1 and storage mode**: D1 must be explicitly bound, initialized, and selected; there is no automatic migration or fallback if D1 is unavailable. Invalid configuration and uninitialized databases result in an error.
+3. **Build and deploy**:
 
-**GitHub Discussion (simple mode)**:
+```sh
+npm run build
+npx wrangler deploy
+```
 
-The existing deployment remains on GitHub until an explicit [D1 cutover](#migrate-to-d1) is completed. D1 stores the whole planner snapshot and a revision in one row. Sound Space settings remain local to each browser.
+4. Visit your Worker URL and log in with the passcode. Activity Planner data saves to your GitHub Discussion.
 
-### GitHub Discussion (Simple Mode)
-
-For simple mode, planner data is stored in a GitHub Discussion in the repository.
-
-1. Enable Discussions for the repository and create or select the configured category.
-2. Create a fine-grained GitHub token scoped to that repository with **Discussions: Read and write** permission.
-3. Configure the following under the Cloudflare Worker's **Settings → Variables and Secrets**:
-
-| Name | Type | Purpose |
-| --- | --- | --- |
-| `PASSCODE` | Secret | Shared passcode; use at least 8 characters. |
-| `SESSION_SECRET` | Secret | Random signing key; use at least 32 characters. |
-| `GITHUB_TOKEN` | Secret | Fine-grained token with Discussion read/write permission. |
-| `GITHUB_OWNER` | Variable | Repository owner or organization. |
-| `GITHUB_REPO` | Variable | Repository name. |
-| `DISCUSSION_CATEGORY` | Variable | Exact Discussion category name. |
-| `DISCUSSION_TITLE` | Variable | Exact title reserved for planner data. |
-
-On first load, the app creates a Discussion with the configured title if one does not already exist. It stores pending activities, completed activities/counts, and the spinner's selected activity as JSON in the Discussion body.
-
-**Migration notes**:
-- Existing FamilyPlanner data remains compatible; keep your current Discussion title to retain it.
-- For a new installation, use a new title (for example, `FamilyHub Data`) rather than reusing a legacy Discussion.
-- If the app reports that the configured Discussion has content but no FamilyHub JSON block, it found an existing Discussion but cannot recognize its body. Set `DISCUSSION_TITLE` to a new, unused title, or migrate the Discussion body to the FamilyHub planner JSON format.
-
-**Security**:
+**Security notes**:
 - Discussion visibility follows the repository's visibility. Use a private repository if the planner data should not be public.
-- Store production app credentials as Cloudflare secrets; never put them in Vite environment variables or frontend code.
+- Store production app credentials as Cloudflare secrets; never put them in code.
 - Add a Cloudflare rate-limiting rule for `POST /api/auth/login` to limit passcode guessing.
 
-### Full Mode (Account Mode) Setup
+### Full Mode Deployment
 
-**Full mode** is an explicit opt-in that requires D1, Cloudflare Email Service, and email configuration. It does not automatically transfer existing simple-mode (GitHub) planner data. Set `DEPLOYMENT_MODE=full` to enable it.
+1. **Create D1 database**:
 
-#### Prerequisites and configuration
+```sh
+npx wrangler d1 create familyhub-prod
+```
 
-1. Create a D1 database and configure it in `wrangler.jsonc` (see [Migrate to D1](#migrate-to-d1)).
-2. Configure [Cloudflare Email Service](https://developers.cloudflare.com/email-service/get-started/send-emails/) with an onboarded sender domain.
-3. Add the following to `wrangler.jsonc`:
-   ```jsonc
-   "send_email": [{ "name": "EMAIL" }],
-   "vars": {
-     "DEPLOYMENT_MODE": "full",
-     "PLANNER_STORAGE": "d1",
-     "AUTH_MODE": "accounts",
-     "APP_ORIGIN": "https://your-domain.example",
-     "EMAIL_FROM": "noreply@your-domain.example"
-   }
-   ```
-   - `APP_ORIGIN`: The exact public HTTPS origin, with no path.
-   - `EMAIL_FROM`: An address on your onboarded email domain.
+2. **Add the database to `wrangler.jsonc`**:
 
-#### Deployment workflow
+```jsonc
+"d1_databases": [
+  {
+    "binding": "familyhub",
+    "database_name": "familyhub-prod",
+    "database_id": "your-database-id-from-step-1"
+  }
+]
+```
 
-1. **Rehearse** the full procedure using synthetic data and separate D1 and Worker resources.
-2. **Apply D1 migrations**:
-   ```sh
-   npx wrangler d1 migrations apply familyhub --remote
-   ```
-   Back up the entire database before applying. Applying the account schema does not change the existing singleton planner or select full mode.
-3. **Freeze writes** to the existing simple-mode backend until cutover is verified. Block users, pause deployments, and ensure in-flight saves complete.
-4. **(Optional) Import existing data** from GitHub to D1 using the [backup and import scripts](#backup-and-restore). Data import is optional; full mode can start fresh.
-5. **Deploy** with the configuration above. Configure Cloudflare WAF rate limiting and abuse protection for `/api/account` before opening public registration.
-6. **Verify**: Sign in with the owner's email, confirm the link, and create the family. Verify planner load/save and family isolation.
-7. **Reopen clients** after the freeze so they reload the current state.
+3. **Apply D1 migrations**:
 
-#### User flow
+```sh
+npx wrangler d1 migrations apply familyhub-prod --remote
+```
 
-- **New users**: Visit `/` to sign up with an email. Confirm the link and create a family.
-- **Existing users**: Sign in with email and confirm the link.
-- **Family invitations**: Owners can invite members by email. Invitations expire in 7 days. Members join the family and access its planner.
-- **Sessions**: Sessions expire after 7 days. Logging out revokes the current session.
-- **Multiple families**: Users can create or join multiple families and switch between them. Each family has its own planner.
+4. **Configure Cloudflare Email Service** (https://developers.cloudflare.com/email-service/get-started/send-emails/):
+   - Onboard a sender domain.
+   - Verify domain ownership.
 
-Email links are single-use: sign-in links expire in 15 minutes. The app shows the email address before confirming. The existing planner backup utility exports one planner, **not** accounts, memberships, invitations, or sessions. Set up and rehearse a protected whole-database backup/recovery process for full mode; D1 Time Travel restoration overwrites the target database. Treat email addresses and backup files as private data.
+5. **Configure Cloudflare Worker secrets** in the dashboard:
 
-#### Isolated full-mode development
+   | Name | Type | Value |
+   | --- | --- | --- |
+   | `DEPLOYMENT_MODE` | Variable | `full` |
+   | `PLANNER_STORAGE` | Variable | `d1` |
+   | `AUTH_MODE` | Variable | `accounts` |
+   | `APP_ORIGIN` | Variable | `https://your-domain.com` (exact HTTPS origin) |
+   | `EMAIL_FROM` | Variable | `noreply@your-domain.com` (address on your onboarded domain) |
+   | `PASSCODE` | Secret | Local development passcode (not used in production, but required for config validation) |
+   | `SESSION_SECRET` | Secret | Random string (32+ characters) |
 
-The checked-in [local fixture](./tests/fixtures/wrangler.accounts.jsonc) uses a dummy D1 ID and simulated email; it does not send actual email. Its `APP_ORIGIN` is `http://127.0.0.1:8891`. Wrangler logs simulated email content or file paths; those links grant sign-in access, so use synthetic addresses and keep logs and files private.
+6. **Add Email Service binding** in `wrangler.jsonc`:
+
+```jsonc
+"send_email": [
+  { "name": "EMAIL" }
+]
+```
+
+7. **Build and deploy**:
 
 ```sh
 npm run build
-npx wrangler d1 migrations apply familyhub-accounts-local-test --local --config tests/fixtures/wrangler.accounts.jsonc
-npx wrangler dev --config tests/fixtures/wrangler.accounts.jsonc --ip 127.0.0.1 --port 8891
+npx wrangler deploy
 ```
 
-Open the printed URL, request a link for a synthetic address, and use the simulated message to confirm it. Do not use the production `wrangler.jsonc` for isolated tests: its D1 binding is remote.
+8. Visit your Worker URL. The home page displays login/signup. Sign up with an email, confirm the link, and create your family.
 
-### Migrate to D1
-
-These are manual production operations, not part of deployment. First rehearse them with test data and a separate test database. You need Cloudflare account access with D1 and Worker permissions and Node.js. The database, binding, migration, and restore of real data have not been performed by this repository.
-
-1. Create a D1 database, then add its actual ID to the existing [`wrangler.jsonc`](./wrangler.jsonc) as a top-level property, preserving the other properties:
-
-   ```sh
-   npx wrangler d1 create familyhub-planner
-   ```
-
-   ```jsonc
-   "d1_databases": [
-     {
-       "binding": "DB",
-       "database_name": "familyhub-planner",
-       "database_id": "REPLACE_WITH_CREATED_DATABASE_ID"
-     }
-   ]
-   ```
-
-   Apply the schema to that database. Keep `PLANNER_STORAGE` unset or `github` for now; deploying the binding alone does not migrate data or change the backend.
-
-   ```sh
-   npx wrangler d1 migrations apply familyhub-planner --remote
-   ```
-
-2. Freeze **all planner writes** until cutover is verified: block users and all deployed versions or other clients that can write, pause automatic deployments, and do not edit the Discussion directly. Make sure in-flight saves have finished. The export is a point-in-time snapshot, not continuous replication.
-
-3. Store the existing `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO`, `DISCUSSION_CATEGORY`, and `DISCUSSION_TITLE` in a private environment file outside the repository. Create a private backup directory, replace `/path/to/private-backups` and the environment-file path below with your actual paths, and use new filenames. The export is read-only and refuses a missing or ambiguous Discussion; it does not create one. Review and retain the original backup securely.
-
-   ```sh
-   umask 077
-   set -o noclobber
-   node --env-file=/path/to/private-migration.env scripts/planner-backup.js export-github /path/to/private-backups/github.json
-   node scripts/planner-backup.js prepare-import /path/to/private-backups/github.json /path/to/private-backups/import.sql
-   npx wrangler d1 execute familyhub-planner --remote --file=/path/to/private-backups/import.sql
-   npx wrangler d1 execute familyhub-planner --remote --json --command="SELECT state_json, updated_at FROM planner_state WHERE id = 1" > /path/to/private-backups/import-result.json
-   node scripts/planner-backup.js verify-d1 /path/to/private-backups/import-result.json /path/to/private-backups/github.json
-   ```
-
-   Run and check each command before continuing. Import is insert-only and fails if a planner already exists; it does not overwrite existing data. Stop on any error or mismatch. The SQL, query results, and JSON backups contain private planner data: keep them outside the repository with restricted access, protect copies and retention, and never commit or share them.
-
-4. Verify recovery into a **separate** database using [Backup and restore](#backup-and-restore), without touching the imported production database. Once the comparison succeeds, add `"PLANNER_STORAGE": "d1"` under `vars` in [`wrangler.jsonc`](./wrangler.jsonc), preserving any existing variables, and deploy the Worker with the `DB` binding. Verify the app loads the imported activities, performs a save, and still shows it after reloading. Then lift the write freeze and resume deployment.
-
-   Reopen all clients after the freeze so they reload the current revision. Preview versions use the production Worker's bindings, so keep them from writing during migration too. Once D1 accepts writes, the GitHub Discussion is stale: switching back without migrating later changes would lose them. Preserve the pre-cutover backup and plan a separate reconciliation before any rollback.
-
-### Backup and restore
-
-Take regular private exports of D1, and verify recovery into a separate database. Use the same private-directory and new-filename precautions as above:
-
-```sh
-umask 077
-set -o noclobber
-npx wrangler d1 execute familyhub-planner --remote --json --command="SELECT state_json, updated_at FROM planner_state WHERE id = 1" > /path/to/private-backups/d1-result.json
-node scripts/planner-backup.js export-d1 /path/to/private-backups/d1-result.json /path/to/private-backups/d1-backup.json
-```
-
-For a restore drill, create a **different** D1 database, add it as another entry in `d1_databases` with a different binding and its actual database ID, and apply the schema to it. Then import and compare the backup, replacing `familyhub-restore` with that database's name:
-
-```sh
-npx wrangler d1 migrations apply familyhub-restore --remote
-node scripts/planner-backup.js prepare-import /path/to/private-backups/d1-backup.json /path/to/private-backups/restore.sql
-npx wrangler d1 execute familyhub-restore --remote --file=/path/to/private-backups/restore.sql
-npx wrangler d1 execute familyhub-restore --remote --json --command="SELECT state_json, updated_at FROM planner_state WHERE id = 1" > /path/to/private-backups/restore-result.json
-node scripts/planner-backup.js verify-d1 /path/to/private-backups/restore-result.json /path/to/private-backups/d1-backup.json
-```
-
-Keep the original database and backup intact during the drill. To recover service from an older backup, first freeze writes, preserve the current database, restore and verify a separate database, then switch the production `DB` binding to that verified database and redeploy. Explicitly account for changes made since the backup; restoring an older snapshot loses those changes unless reconciled. Invalidate existing sessions (rotate `SESSION_SECRET`) and require clients to log in and reload before resuming writes, so stale browser state cannot overwrite the restored snapshot.
-
-Cloudflare D1 Time Travel can also restore a database, but restoration overwrites its current state. Consult [Cloudflare's Time Travel documentation](https://developers.cloudflare.com/d1/reference/time-travel/) and retain an independent backup; prefer rehearsing recovery in a separate database.
-
-### Local D1 testing
-
-This uses only an isolated local database and synthetic data; it does not use or change the production D1 database or GitHub Discussion. The fixture's database ID is local-only and must not be used in production. Commands below require a fresh `empty-planner.sql` path:
-
-```sh
-npm run build
-npx wrangler d1 migrations apply familyhub-local-test --local --config tests/fixtures/wrangler.d1.jsonc
-node scripts/planner-backup.js prepare-empty /path/to/private-backups/empty-planner.sql
-npx wrangler d1 execute familyhub-local-test --local --config tests/fixtures/wrangler.d1.jsonc --file=/path/to/private-backups/empty-planner.sql
-npx wrangler dev --config tests/fixtures/wrangler.d1.jsonc --var PASSCODE:local-test-password --var SESSION_SECRET:local-test-session-secret-32-characters
-```
-
-Open the printed local URL, sign in with `local-test-password`, add a synthetic activity, and reload to check persistence. The insert intentionally fails if the local planner has already been initialized. The sample credentials are only for local testing.
-
-### Run Locally with Workers
-
-For the GitHub backend, use Wrangler to test the full app locally. Unlike `npm run dev`, Wrangler serves the built Vite site and runs the compiled `functions/` routes as a Worker. For isolated D1 testing instead, see [Local D1 testing](#local-d1-testing).
-
-1. Use a **test GitHub repository** with Discussions enabled. Create the category you plan to configure and a fine-grained token with **Discussions: Read and write** permission for that repository. Local saves update the real Discussion.
-2. Create `.dev.vars` in the project root with local-only values:
-
-   ```dotenv
-   PASSCODE="choose-a-local-passcode"
-   SESSION_SECRET="paste-a-random-secret-of-at-least-32-characters"
-   GITHUB_TOKEN="your-test-repository-token"
-   GITHUB_OWNER="your-github-owner"
-   GITHUB_REPO="your-test-repository"
-   DISCUSSION_CATEGORY="General"
-   DISCUSSION_TITLE="FamilyHub Local Test"
-   ```
-
-   Choose a passcode of at least 8 characters. Generate a unique session secret locally (for example, with `openssl rand -base64 32`) and replace the example value. `.dev.vars` is gitignored; do not commit or share it.
-3. Build the site and start the local Worker runtime from the project root:
-
-   ```sh
-   npm run build
-   npx wrangler dev
-   ```
-
-   Open the local URL printed by Wrangler and log in with the passcode.
-4. Open Activity Planner, add or complete an activity, then reload the page to confirm it was saved to the test Discussion. Use the menu to switch to Sound Space, and **Log out** to return to the login page.
-
-Run `npm run build` again after changing frontend files so Wrangler serves the latest `dist/` output and Worker bundle. Stop Wrangler with Ctrl+C. Do not use a production repository or token for local testing.
-
-The site checks a signed, eight-hour, `HttpOnly` session before serving the app at `/`, `/planner/`, and `/sleep/` and its app files. The login page uses the shared passcode; there are no individual accounts. The **Log out** button ends the session and returns to the login page. Planner data is loaded before editing is enabled, and load/save errors are shown in the app rather than silently falling back to an old local copy.
+**Security notes**:
+- Configure Cloudflare WAF rate limiting for `/api/account` to prevent abuse.
+- Use only HTTPS origins in production.
+- Store all secrets in Cloudflare, never in code.
 
 ## Automatic Deployment
 
@@ -351,8 +280,6 @@ In the GitHub repository, open **Settings → Secrets and variables → Actions*
 | --- | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | Secret | Cloudflare API token with permission to edit Workers in the target account. |
 | `CLOUDFLARE_ACCOUNT_ID` | Variable | Cloudflare account ID. |
-
-The existing Pages configuration and secrets are separate from Workers. Copy the app's `PASSCODE`, `SESSION_SECRET`, `GITHUB_TOKEN`, and Discussion settings into the Worker settings before switching traffic; do not put them in the GitHub Actions workflow. Keep the Pages project available until the Worker deployment and runtime settings have been verified.
 
 ## Tests
 
