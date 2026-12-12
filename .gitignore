@@ -84,3 +84,5 @@ env/
 .idea
 *.swp
 *.swo
+*.db
+*.sqlite

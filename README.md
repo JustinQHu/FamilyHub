@@ -119,7 +119,49 @@ Sound can continue while switching between pages in FamilyHub, locking the scree
 - **Frontend**: Node.js 18+ and npm
 - **Database**: SQLite (included with Python) or PostgreSQL
 
-### Setup Backend
+### Quick Setup (Recommended)
+
+For the fastest local setup with SQLite:
+
+```bash
+# Backend setup
+cd src/backend
+bash setup-local.sh
+
+# This automatically:
+# - Creates .env file
+# - Creates virtual environment
+# - Installs dependencies
+# - Initializes SQLite database (familyhub.db)
+
+# Start backend
+source venv/bin/activate
+uvicorn app.main:app --reload
+```
+
+✅ Backend running at: http://localhost:8000
+✅ API Docs: http://localhost:8000/docs
+
+In another terminal:
+
+```bash
+# Frontend setup and start
+cd src/spa
+npm install  # only needed first time
+npm run dev
+```
+
+✅ Frontend running at: http://localhost:5173
+
+**→ See [LOCAL_DEVELOPMENT.md](./LOCAL_DEVELOPMENT.md) for detailed setup and troubleshooting**
+
+---
+
+### Manual Setup
+
+If you prefer to set up manually:
+
+#### Setup Backend
 
 1. Navigate to backend directory:
 ```bash
@@ -154,7 +196,7 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ✅ Backend running at: http://localhost:8000
 ✅ API Docs: http://localhost:8000/docs
 
-### Setup Frontend
+#### Setup Frontend
 
 1. Navigate to SPA directory:
 ```bash
