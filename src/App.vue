@@ -6,7 +6,6 @@ import HomePage from './pages/HomePage.vue'
 import AccountPanel from './components/AccountPanel.vue'
 import { accountAction, getAccount } from './services/account.js'
 import { usePlannerSync } from './services/plannerSync'
-import { FEATURE_FLAGS } from '../functions/_lib/feature-flags.js'
 
 const mode = ref('loading')
 const account = ref(null)
@@ -55,7 +54,7 @@ onMounted(async () => {
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
   }
   try {
-    const result = FEATURE_FLAGS.passcodeProtectionEnabled ? await getAccount() : { mode: 'legacy' }
+    const result = await getAccount()
     mode.value = result.mode
     account.value = result.account ?? null
     updatePage()
@@ -92,7 +91,7 @@ onUnmounted(() => window.removeEventListener('popstate', updatePage))
         </a>
       </nav>
       <AccountPanel v-if="mode === 'accounts'" :account="account" :busy="busy" :unsynced="status === 'error'" />
-      <button v-if="FEATURE_FLAGS.passcodeProtectionEnabled" type="button" class="logout"
+      <button type="button" class="logout"
         :disabled="busy" @click="logout">
         Log out
       </button>

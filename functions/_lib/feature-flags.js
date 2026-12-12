@@ -1,8 +1,11 @@
-export const FEATURE_FLAGS = Object.freeze({
-  passcodeProtectionEnabled: true,
-  plannerPersistenceEnabled: true
-})
+import { deploymentMode } from './deployment-mode.js'
 
-export function isPlannerPersistenceEnabled(flags = FEATURE_FLAGS) {
-  return flags.passcodeProtectionEnabled && flags.plannerPersistenceEnabled
+export function isPlannerPersistenceEnabled(env) {
+  const mode = deploymentMode(env)
+  return mode === 'simple' || mode === 'full'
+}
+
+export function isAuthenticationRequired(env) {
+  const mode = deploymentMode(env)
+  return mode === 'simple' || mode === 'full'
 }

@@ -1,5 +1,5 @@
 import { errorMessage, jsonResponse } from '../_lib/http.js'
-import { isPlannerPersistenceEnabled } from '../_lib/feature-flags.js'
+import { deploymentMode } from '../_lib/deployment-mode.js'
 import * as github from '../_lib/github-discussion.js'
 import * as d1 from '../_lib/d1-planner.js'
 import { accountDatabase, isAccountMode } from '../_lib/accounts.js'
@@ -11,10 +11,6 @@ function plannerStorage(env) {
   throw new Error('The planner storage backend is not configured correctly.')
 }
 
-function persistenceDisabledResponse() {
-  return jsonResponse({ error: 'Planner persistence is disabled by feature configuration.' }, 503)
-}
-
 function activeFamily(context) {
   const family = context.data?.account?.activeFamily
   if (!family) return null
@@ -24,8 +20,6 @@ function activeFamily(context) {
 
 export async function onRequestGet(context) {
   const { env } = context
-  if (!isPlannerPersistenceEnabled()) return persistenceDisabledResponse()
-
   try {
     if (isAccountMode(env)) {
       const family = activeFamily(context)
@@ -42,7 +36,6 @@ export async function onRequestGet(context) {
 
 export async function onRequestPut(context) {
   const { request, env } = context
-  if (!isPlannerPersistenceEnabled()) return persistenceDisabledResponse()
 
   if (!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) {
     return jsonResponse({ error: 'Expected a JSON planner update.' }, 415)

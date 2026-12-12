@@ -1,23 +1,19 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {
-  FEATURE_FLAGS,
-  isPlannerPersistenceEnabled
-} from '../functions/_lib/feature-flags.js'
+import { isPlannerPersistenceEnabled, isAuthenticationRequired } from '../functions/_lib/feature-flags.js'
 
-test('both features are enabled by default to preserve current behavior', () => {
-  assert.equal(FEATURE_FLAGS.passcodeProtectionEnabled, true)
-  assert.equal(FEATURE_FLAGS.plannerPersistenceEnabled, true)
-  assert.equal(isPlannerPersistenceEnabled(), true)
+test('planner persistence is always enabled in simple mode', () => {
+  const env = { DEPLOYMENT_MODE: 'simple' }
+  assert.equal(isPlannerPersistenceEnabled(env), true)
 })
 
-test('planner persistence cannot be enabled without passcode protection', () => {
-  assert.equal(isPlannerPersistenceEnabled({
-    passcodeProtectionEnabled: false,
-    plannerPersistenceEnabled: true
-  }), false)
-  assert.equal(isPlannerPersistenceEnabled({
-    passcodeProtectionEnabled: true,
-    plannerPersistenceEnabled: false
-  }), false)
+test('planner persistence is always enabled in full mode', () => {
+  const env = { DEPLOYMENT_MODE: 'full' }
+  assert.equal(isPlannerPersistenceEnabled(env), true)
 })
+
+test('authentication is required in both deployment modes', () => {
+  assert.equal(isAuthenticationRequired({ DEPLOYMENT_MODE: 'simple' }), true)
+  assert.equal(isAuthenticationRequired({ DEPLOYMENT_MODE: 'full' }), true)
+})
+

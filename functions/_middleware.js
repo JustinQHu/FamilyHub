@@ -1,6 +1,6 @@
 import { hasValidSession, isValidAuthConfiguration } from './_lib/auth.js'
 import { accountConfig, accountSession, isAccountMode } from './_lib/accounts.js'
-import { FEATURE_FLAGS } from './_lib/feature-flags.js'
+import { deploymentMode } from './_lib/deployment-mode.js'
 import { jsonResponse } from './_lib/http.js'
 
 const LOGIN_PAGE = `<!doctype html>
@@ -128,10 +128,9 @@ export async function onRequest(context) {
     return jsonResponse({ error: 'Authentication mode is not configured correctly.' }, 503)
   }
 
+  const mode = deploymentMode(env)
+
   if (isAccountMode(env)) {
-    if (!FEATURE_FLAGS.passcodeProtectionEnabled || !FEATURE_FLAGS.plannerPersistenceEnabled) {
-      return jsonResponse({ error: 'Account mode requires authentication and planner persistence.' }, 503)
-    }
     if (!pathname.startsWith('/api/')) return addSecurityHeaders(await context.next())
     let config
     try {
@@ -157,17 +156,7 @@ export async function onRequest(context) {
   }
 
   if (pathname === '/api/auth/login') {
-    if (!FEATURE_FLAGS.passcodeProtectionEnabled) {
-      return jsonResponse({ error: 'Passcode protection is disabled.' }, 404)
-    }
     return context.next()
-  }
-
-  if (!FEATURE_FLAGS.passcodeProtectionEnabled) {
-    if (pathname.startsWith('/api/')) {
-      return jsonResponse({ error: 'API access is disabled when passcode protection is off.' }, 404)
-    }
-    return addSecurityHeaders(await context.next())
   }
 
   if (!isValidAuthConfiguration(env)) {

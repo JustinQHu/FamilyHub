@@ -2,7 +2,6 @@
 import TodoList from '../components/TodoList.vue'
 import Spinner from '../components/Spinner.vue'
 import CompletedList from '../components/CompletedList.vue'
-import { FEATURE_FLAGS } from '../../functions/_lib/feature-flags.js'
 
 const props = defineProps({ sync: { type: Object, required: true } })
 const {
@@ -17,9 +16,6 @@ const {
 const reloadPage = () => window.location.reload()
 
 const syncStatusText = {
-  disabled: FEATURE_FLAGS.plannerPersistenceEnabled
-    ? 'Planner sync needs passcode protection'
-    : 'Planner persistence is off',
   loading: 'Loading shared planner…',
   pending: 'Changes waiting to sync…',
   saving: 'Saving shared planner…',
@@ -33,16 +29,12 @@ const syncStatusText = {
     <header class="app-header">
       <p class="welcome">Make a little memory today</p>
       <h1>Activity Planner</h1>
-      <div v-if="isReady && FEATURE_FLAGS.passcodeProtectionEnabled" class="header-tools">
+      <div v-if="isReady" class="header-tools">
         <span class="sync-status" role="status" aria-live="polite">
           {{ syncStatusText[status] || 'Planner sync needs attention' }}
         </span>
       </div>
     </header>
-
-    <p v-if="status === 'disabled'" class="local-mode-note">
-      {{ syncStatusText.disabled }}. Planner changes are not saved.
-    </p>
 
     <div v-if="!isReady" class="load-state" role="status" aria-live="polite">
       <p v-if="status === 'loading'">Loading the shared planner…</p>

@@ -2,7 +2,6 @@ import { ref } from 'vue'
 import { useCompletedListStore } from '@/stores/CompletedList'
 import { useSpinListStore } from '@/stores/SpinList'
 import { useTodoListStore } from '@/stores/TodoList'
-import { FEATURE_FLAGS, isPlannerPersistenceEnabled } from '../../functions/_lib/feature-flags.js'
 
 async function readResponse(response) {
   let result
@@ -31,7 +30,6 @@ export function usePlannerSync(options = {}) {
   const errorMessage = ref('')
   const hasConflict = ref(false)
   const revision = ref(null)
-  const persistenceEnabled = isPlannerPersistenceEnabled()
   const familyHeaders = () => options.familyId?.() ? { 'X-Family-ID': options.familyId() } : {}
 
   let saveTimer
@@ -65,12 +63,6 @@ export function usePlannerSync(options = {}) {
   }
 
   async function loadPlannerData() {
-    if (!persistenceEnabled) {
-      isReady.value = true
-      status.value = 'disabled'
-      return
-    }
-
     if (saveTimer) window.clearTimeout(saveTimer)
     isReady.value = false
     status.value = 'loading'

@@ -1,12 +1,7 @@
 import { createSessionToken, isValidAuthConfiguration, passcodeMatches, sessionCookie } from '../../_lib/auth.js'
-import { FEATURE_FLAGS } from '../../_lib/feature-flags.js'
 import { jsonResponse } from '../../_lib/http.js'
 
 export async function onRequestPost({ request, env }) {
-  if (!FEATURE_FLAGS.passcodeProtectionEnabled) {
-    return jsonResponse({ error: 'Passcode protection is disabled.' }, 404)
-  }
-
   if (!isValidAuthConfiguration(env)) {
     return jsonResponse({ error: 'Passcode authentication is not configured in Cloudflare Pages.' }, 503)
   }
