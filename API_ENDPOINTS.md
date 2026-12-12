@@ -1,0 +1,81 @@
+# FamilyHub API Endpoints
+
+> Moved from the README. Interactive docs: http://localhost:8000/docs
+
+## 📡 API Endpoints
+
+### Authentication & Account
+- `POST /api/auth/register/start` - Register step 1: email a 6-digit code (409 if the account already exists)
+- `POST /api/auth/register/verify` - Register step 2: check the code
+- `POST /api/auth/register` - Register step 3: code + name + password → creates the account and session
+- `POST /api/auth/login` - Existing users: email + password → session cookie
+- `GET /api/account` - Get user account & active family
+- `POST /api/account/create-family` - Create new family
+- `POST /api/account/invite-member` - Invite user to family
+- `POST /api/account/join-family` - Accept family invitation
+
+### Planner
+- `GET /api/planner` - Get current planner state
+- `PUT /api/planner` - Update planner state (with revision control)
+
+### Planner Items (Advanced) ✅ NEW
+- `POST /api/planner/items` - Create item
+- `GET /api/planner/items` - List items (filter: status=pending/completed)
+- `GET /api/planner/items/{id}` - Get item + completion history
+- `PUT /api/planner/items/{id}` - Update item metadata
+- `POST /api/planner/items/{id}/complete` - Mark complete
+- `POST /api/planner/items/{id}/reset` - Reset to pending
+- `DELETE /api/planner/items/{id}` - Delete item
+
+### Appliances
+- `GET /api/appliances` - Get appliance catalog
+- `GET /api/family/appliances` - Get family's enabled appliances
+- `POST /api/appliances/toggle` - Enable/disable appliance
+
+**All endpoints require authentication** (email-based session cookie)  
+**Interactive API Docs**: http://localhost:8000/docs
+
+## 🔌 API Endpoints
+
+### Health Check
+
+- `GET /api/health` - System health status
+
+### Authentication
+
+- `POST /api/auth/register/start`, `/register/verify`, `/register` - Email code → name + password → account
+- `POST /api/auth/login` - Email + password → session
+- `POST /api/auth/logout` - Clear session
+
+### Account & Family Management
+
+- `GET /api/account` - Get current user and families
+- `POST /api/account` - Create family, manage account actions
+
+### Planner
+
+- `GET /api/planner` - Get family planner state
+- `PUT /api/planner` - Update family planner state (with revision control)
+
+### Appliances
+
+- `GET /api/appliances` - List all available appliances
+- `GET /api/family/appliances` - Get family's enabled appliances
+- `POST /api/family/appliances/{id}/toggle` - Toggle appliance status
+
+Auto-generated API documentation available at http://localhost:8000/docs
+
+## 📈 API Summary
+
+**Total Endpoints**: 20 implemented and tested  
+**Total Tests**: 75 passing ✅  
+**Code Added**: ~2,200 lines (models, endpoints, tests)
+
+| Component | Phase | Endpoints | Tests | Status |
+|-----------|-------|-----------|-------|--------|
+| Authentication | 2 | 3 | 10 | ✅ Complete |
+| Account Management | 2 | 4 | 9 | ✅ Complete |
+| Planner (Basic) | 2 | 2 | 8 | ✅ Complete |
+| Appliances | 2 | 4 | 4 | ✅ Complete |
+| **Planner Items (Advanced)** | **3.1** | **7** | **25** | **✅ Complete** |
+| Statistics | 3.2 | — | — | 🔮 Planned |
