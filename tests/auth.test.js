@@ -27,11 +27,11 @@ test('app entry pages expose the large favicon for browser favorites', async () 
   assert.equal(icon.readUInt32BE(20), 180)
 })
 
-test('planner entry points use the Activity Planner title', async () => {
-  for (const path of ['../index.html', '../planner/index.html']) {
-    const html = await readFile(new URL(path, import.meta.url), 'utf8')
-    assert.match(html, /<title>Activity Planner \| FamilyHub<\/title>/)
-  }
+test('home and planner entry points have appropriate titles', async () => {
+  const home = await readFile(new URL('../index.html', import.meta.url), 'utf8')
+  const planner = await readFile(new URL('../planner/index.html', import.meta.url), 'utf8')
+  assert.match(home, /<title>FamilyHub \| Make room for what matters<\/title>/)
+  assert.match(planner, /<title>Activity Planner \| FamilyHub<\/title>/)
 })
 
 test('session tokens validate only when signed and not expired', async () => {

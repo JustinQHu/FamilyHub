@@ -1,17 +1,32 @@
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import PlannerPage from './pages/PlannerPage.vue'
 import SleepPage from './pages/SleepPage.vue'
+import HomePage from './pages/HomePage.vue'
+import AccountPanel from './components/AccountPanel.vue'
+import { accountAction, getAccount } from './services/account.js'
 import { usePlannerSync } from './services/plannerSync'
 import { FEATURE_FLAGS } from '../functions/_lib/feature-flags.js'
 
-const sync = usePlannerSync()
+const mode = ref('loading')
+const account = ref(null)
+const accountError = ref('')
+const verificationToken = ref('')
+const sync = usePlannerSync({ familyId: () => mode.value === 'accounts' ? account.value?.activeFamily?.id : null })
 const { status, errorMessage, logoutPlanner, loadPlannerData } = sync
 const currentPage = ref(window.location.pathname.startsWith('/sleep') ? 'sleep' : 'planner')
+const appReady = computed(() => mode.value === 'legacy' || (mode.value === 'accounts' && account.value?.activeFamily))
+const showHome = computed(() => mode.value === 'accounts' && (
+  verificationToken.value || !account.value?.activeFamily || currentPage.value === 'home'
+))
+const busy = computed(() => status.value === 'pending' || status.value === 'saving')
 
 function updatePage() {
-  currentPage.value = window.location.pathname.startsWith('/sleep') ? 'sleep' : 'planner'
-  document.title = currentPage.value === 'sleep' ? 'Sound Space | FamilyHub' : 'Activity Planner | FamilyHub'
+  currentPage.value = mode.value === 'accounts' && window.location.pathname === '/'
+    ? 'home'
+    : window.location.pathname.startsWith('/sleep') ? 'sleep' : 'planner'
+  document.title = showHome.value ? 'FamilyHub | Make room for what matters'
+    : currentPage.value === 'sleep' ? 'Sound Space | FamilyHub' : 'Activity Planner | FamilyHub'
 }
 
 function navigate(event, path) {
@@ -21,18 +36,46 @@ function navigate(event, path) {
   updatePage()
 }
 
-onMounted(() => {
-  updatePage()
+async function logout() {
+  if (mode.value !== 'accounts') return logoutPlanner()
+  if (status.value === 'error' && !window.confirm('Some planner changes may not be synced. Sign out anyway?')) return
+  try {
+    await accountAction('logout')
+    window.location.replace('/')
+  } catch (error) {
+    accountError.value = error instanceof Error ? error.message : 'Could not sign out.'
+  }
+}
+
+onMounted(async () => {
   window.addEventListener('popstate', updatePage)
-  void loadPlannerData()
+  const fragment = new URLSearchParams(window.location.hash.slice(1))
+  if (fragment.has('verify')) {
+    verificationToken.value = fragment.get('verify') ?? ''
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+  }
+  try {
+    const result = FEATURE_FLAGS.passcodeProtectionEnabled ? await getAccount() : { mode: 'legacy' }
+    mode.value = result.mode
+    account.value = result.account ?? null
+    updatePage()
+    if (appReady.value) void loadPlannerData()
+  } catch (error) {
+    accountError.value = error instanceof Error ? error.message : 'Could not load FamilyHub.'
+    mode.value = 'error'
+  }
 })
 onUnmounted(() => window.removeEventListener('popstate', updatePage))
 </script>
 
 <template>
-  <div class="layout">
+  <p v-if="mode === 'loading'" class="startup" role="status">Loading FamilyHub…</p>
+  <p v-else-if="mode === 'error'" class="startup" role="alert">{{ accountError }}</p>
+  <HomePage v-if="mode === 'accounts'" v-show="showHome" :account="account" :verification-token="verificationToken"
+    :busy="busy" :unsynced="status === 'error'" />
+  <div v-if="appReady" v-show="!showHome" class="layout">
     <aside class="sidebar">
-      <a class="brand" href="/planner/" @click="navigate($event, '/planner/')">
+      <a class="brand" :href="mode === 'accounts' ? '/' : '/planner/'" @click="navigate($event, mode === 'accounts' ? '/' : '/planner/')">
         <span class="brand-mark" aria-hidden="true">F</span> FamilyHub
       </a>
       <p class="nav-label">YOUR SPACE</p>
@@ -48,10 +91,12 @@ onUnmounted(() => window.removeEventListener('popstate', updatePage))
           Sound Space
         </a>
       </nav>
+      <AccountPanel v-if="mode === 'accounts'" :account="account" :busy="busy" :unsynced="status === 'error'" />
       <button v-if="FEATURE_FLAGS.passcodeProtectionEnabled" type="button" class="logout"
-        :disabled="status === 'pending' || status === 'saving'" @click="logoutPlanner">
+        :disabled="busy" @click="logout">
         Log out
       </button>
+      <p v-if="accountError" class="sidebar-error" role="alert">{{ accountError }}</p>
       <p v-if="currentPage === 'sleep' && status === 'error'" class="sidebar-error" role="alert">
         Planner sync needs attention: {{ errorMessage }}
       </p>
@@ -64,6 +109,7 @@ onUnmounted(() => window.removeEventListener('popstate', updatePage))
 </template>
 
 <style scoped>
+.startup { margin: 3rem auto; max-width: 32rem; padding: 1rem; color: #29364e; }
 .layout { display: flex; min-height: 100vh; }
 .sidebar {
   display: flex;

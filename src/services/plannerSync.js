@@ -22,7 +22,7 @@ async function readResponse(response) {
   return result
 }
 
-export function usePlannerSync() {
+export function usePlannerSync(options = {}) {
   const todoListStore = useTodoListStore()
   const completedListStore = useCompletedListStore()
   const spinListStore = useSpinListStore()
@@ -32,6 +32,7 @@ export function usePlannerSync() {
   const hasConflict = ref(false)
   const revision = ref(null)
   const persistenceEnabled = isPlannerPersistenceEnabled()
+  const familyHeaders = () => options.familyId?.() ? { 'X-Family-ID': options.familyId() } : {}
 
   let saveTimer
   let isSaving = false
@@ -78,7 +79,7 @@ export function usePlannerSync() {
 
     try {
       const response = await fetch('/api/planner', {
-        headers: { Accept: 'application/json' }
+        headers: { Accept: 'application/json', ...familyHeaders() }
       })
       const result = await readResponse(response)
       applyState(result.state)
@@ -122,7 +123,7 @@ export function usePlannerSync() {
         saveAgain = false
         const response = await fetch('/api/planner', {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...familyHeaders() },
           body: JSON.stringify(snapshot())
         })
         const result = await readResponse(response)

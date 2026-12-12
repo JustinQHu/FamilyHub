@@ -2,6 +2,7 @@ import { errorMessage, jsonResponse } from '../_lib/http.js'
 import { isPlannerPersistenceEnabled } from '../_lib/feature-flags.js'
 import * as github from '../_lib/github-discussion.js'
 import * as d1 from '../_lib/d1-planner.js'
+import { accountDatabase, isAccountMode } from '../_lib/accounts.js'
 
 function plannerStorage(env) {
   const backend = env.PLANNER_STORAGE ?? 'github'
@@ -14,10 +15,24 @@ function persistenceDisabledResponse() {
   return jsonResponse({ error: 'Planner persistence is disabled by feature configuration.' }, 503)
 }
 
-export async function onRequestGet({ env }) {
+function activeFamily(context) {
+  const family = context.data?.account?.activeFamily
+  if (!family) return null
+  if (context.request.headers.get('X-Family-ID') !== family.id) return null
+  return family
+}
+
+export async function onRequestGet(context) {
+  const { env } = context
   if (!isPlannerPersistenceEnabled()) return persistenceDisabledResponse()
 
   try {
+    if (isAccountMode(env)) {
+      const family = activeFamily(context)
+      if (!family) return jsonResponse({ error: 'The active family changed. Reload to continue.', conflict: true }, 409)
+      const result = await d1.loadFamilyPlannerState(accountDatabase(env), family.id)
+      return jsonResponse({ state: result.state })
+    }
     const result = await plannerStorage(env).loadPlannerState(env)
     return jsonResponse({ state: result.state })
   } catch (error) {
@@ -25,7 +40,8 @@ export async function onRequestGet({ env }) {
   }
 }
 
-export async function onRequestPut({ request, env }) {
+export async function onRequestPut(context) {
+  const { request, env } = context
   if (!isPlannerPersistenceEnabled()) return persistenceDisabledResponse()
 
   if (!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) {
@@ -53,7 +69,14 @@ export async function onRequestPut({ request, env }) {
   }
 
   try {
-    const result = await plannerStorage(env).savePlannerState(env, input, input.expectedUpdatedAt)
+    let result
+    if (isAccountMode(env)) {
+      const family = activeFamily(context)
+      if (!family) return jsonResponse({ error: 'The active family changed. Reload to continue.', conflict: true }, 409)
+      result = await d1.saveFamilyPlannerState(accountDatabase(env), family.id, input, input.expectedUpdatedAt)
+    } else {
+      result = await plannerStorage(env).savePlannerState(env, input, input.expectedUpdatedAt)
+    }
     if (result.conflict) {
       return jsonResponse({
         error: 'Planner data changed in another session. Reload the latest shared data before saving again.',

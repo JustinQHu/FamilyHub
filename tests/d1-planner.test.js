@@ -4,7 +4,7 @@ import { after, before, beforeEach, test } from 'node:test'
 import { getPlatformProxy } from 'wrangler'
 import { loadPlannerState, savePlannerState } from '../functions/_lib/d1-planner.js'
 import { onRequestGet, onRequestPut } from '../functions/api/planner.js'
-import { parseD1Export, plannerImportSql, verifyD1Backup } from '../scripts/planner-backup.js'
+import { familyPlannerImportSql, parseD1Export, plannerImportSql, verifyD1Backup } from '../scripts/planner-backup.js'
 
 let proxy
 let env
@@ -106,4 +106,29 @@ test('invalid backups and inconsistent revisions are rejected', async () => {
     success: true,
     results: [{ state_json: JSON.stringify(state), updated_at: state.updatedAt }]
   }], { ...state, completedItems: [] }), /does not match/)
+})
+
+test('family import restores an empty planner but refuses to overwrite a modified one', async () => {
+  const tenant = await getPlatformProxy({ configPath: 'tests/fixtures/wrangler.d1.jsonc', persist: false })
+  try {
+    const schema = await readFile(new URL('../migrations/0002_accounts_and_families.sql', import.meta.url), 'utf8')
+    for (const statement of schema.split(';').map(part => part.trim()).filter(Boolean)) {
+      await tenant.env.DB.prepare(statement).run()
+    }
+    const familyId = '00000000-0000-4000-8000-000000000001'
+    await tenant.env.DB.prepare('INSERT INTO families (id, name, created_at) VALUES (?, ?, ?)')
+      .bind(familyId, 'Test family', 1).run()
+    const empty = { version: 1, pendingItems: [], completedItems: [], selectedItem: null, updatedAt: null }
+    await tenant.env.DB.prepare('INSERT INTO family_planners (family_id, state_json, updated_at) VALUES (?, ?, NULL)')
+      .bind(familyId, JSON.stringify(empty)).run()
+    await tenant.env.DB.prepare(familyPlannerImportSql(state, familyId)).run()
+    const query = () => tenant.env.DB.prepare('SELECT state_json, updated_at FROM family_planners WHERE family_id = ?')
+      .bind(familyId).all()
+    verifyD1Backup([await query()], state)
+    await assert.rejects(tenant.env.DB.prepare(familyPlannerImportSql({ ...state, completedItems: [] }, familyId)).run())
+    verifyD1Backup([await query()], state)
+    assert.throws(() => familyPlannerImportSql(state, "bad'id"), /UUID/)
+  } finally {
+    await tenant.dispose()
+  }
 })

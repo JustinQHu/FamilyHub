@@ -1,10 +1,11 @@
 import { validatePlannerState } from './planner-state.js'
 
 function database(env) {
-  if (!env.DB || typeof env.DB.prepare !== 'function') {
+  const db = env.DB ?? env.familyhub
+  if (!db || typeof db.prepare !== 'function') {
     throw new Error('The planner D1 database is not configured.')
   }
-  return env.DB
+  return db
 }
 
 function parseRow(row) {
@@ -23,14 +24,15 @@ function parseRow(row) {
   return state
 }
 
-export async function loadPlannerState(env) {
-  const row = await database(env).prepare(
-    'SELECT state_json, updated_at FROM planner_state WHERE id = 1'
-  ).first()
+async function loadFromDatabase(db, familyId) {
+  const query = familyId
+    ? db.prepare('SELECT state_json, updated_at FROM family_planners WHERE family_id = ?').bind(familyId)
+    : db.prepare('SELECT state_json, updated_at FROM planner_state WHERE id = 1')
+  const row = await query.first()
   return { state: parseRow(row) }
 }
 
-export async function savePlannerState(env, input, expectedUpdatedAt) {
+async function saveToDatabase(db, familyId, input, expectedUpdatedAt) {
   const submittedState = validatePlannerState({
     version: 1,
     pendingItems: input.pendingItems,
@@ -38,7 +40,7 @@ export async function savePlannerState(env, input, expectedUpdatedAt) {
     selectedItem: input.selectedItem ?? null,
     updatedAt: null
   })
-  const { state: currentState } = await loadPlannerState(env)
+  const { state: currentState } = await loadFromDatabase(db, familyId)
   if (currentState.updatedAt !== expectedUpdatedAt) {
     return { conflict: true, state: currentState }
   }
@@ -50,10 +52,18 @@ export async function savePlannerState(env, input, expectedUpdatedAt) {
       (currentState.updatedAt ? Date.parse(currentState.updatedAt) : 0) + 1
     )).toISOString()
   }
-  const row = await database(env).prepare(
-    'UPDATE planner_state SET state_json = ?, updated_at = ? WHERE id = 1 AND updated_at IS ? RETURNING state_json, updated_at'
-  ).bind(JSON.stringify(nextState), nextState.updatedAt, expectedUpdatedAt).first()
+  const query = familyId
+    ? db.prepare('UPDATE family_planners SET state_json = ?, updated_at = ? WHERE family_id = ? AND updated_at IS ? RETURNING state_json, updated_at')
+      .bind(JSON.stringify(nextState), nextState.updatedAt, familyId, expectedUpdatedAt)
+    : db.prepare('UPDATE planner_state SET state_json = ?, updated_at = ? WHERE id = 1 AND updated_at IS ? RETURNING state_json, updated_at')
+      .bind(JSON.stringify(nextState), nextState.updatedAt, expectedUpdatedAt)
+  const row = await query.first()
 
-  if (!row) return { conflict: true, state: (await loadPlannerState(env)).state }
+  if (!row) return { conflict: true, state: (await loadFromDatabase(db, familyId)).state }
   return { conflict: false, state: parseRow(row) }
 }
+
+export const loadPlannerState = async (env) => loadFromDatabase(database(env), null)
+export const savePlannerState = async (env, input, expectedUpdatedAt) => saveToDatabase(database(env), null, input, expectedUpdatedAt)
+export const loadFamilyPlannerState = (db, familyId) => loadFromDatabase(db, familyId)
+export const saveFamilyPlannerState = (db, familyId, input, expectedUpdatedAt) => saveToDatabase(db, familyId, input, expectedUpdatedAt)

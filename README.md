@@ -2,6 +2,8 @@
 
 FamilyHub is a responsive Vue app with two features: Activity Planner, a shared activity picker, and Sound Space, a device-local background-noise player for focus, relaxation, and sleep. A shared passcode protects both features.
 
+An opt-in account mode adds verified email sign-in, families, invitations, and a public home page. It is not enabled by default; the current passcode/GitHub deployment remains unchanged until the [account-mode cutover](#account-mode-setup-and-cutover).
+
 ## Using FamilyHub
 
 Open the app and log in with the shared passcode. Use the navigation menu to switch between Activity Planner and Sound Space; the menu moves to the top on smaller screens.
@@ -138,6 +140,62 @@ On first load, the app creates a Discussion with the configured title if one doe
 If the app reports that the configured Discussion has content but no FamilyHub JSON block, it found an existing Discussion with that exact title/category but could not recognize its body. To avoid destroying existing content, the app will not replace it automatically. Set `DISCUSSION_TITLE` to a new, unused title, or migrate the Discussion body to the FamilyHub planner JSON format.
 
 Discussion visibility follows the repository's visibility. Use a private repository if the planner data should not be public. Store production app credentials as Cloudflare secrets; never put them in Vite environment variables or frontend code. Add a Cloudflare rate-limiting rule for `POST /api/auth/login` to limit passcode guessing.
+
+### Account-mode setup and cutover
+
+Account mode is an explicit opt-in and requires D1 plus Cloudflare Email Service. It does not automatically transfer the existing shared planner. The D1 binding may be named `familyhub` (as in the current Worker configuration) or `DB`; do not bind both names to different databases. Leave `AUTH_MODE` unset or set to `legacy` until the cutover is ready.
+
+1. Rehearse the full procedure using synthetic data and separate D1 and Worker resources. Configure [Cloudflare Email Service](https://developers.cloudflare.com/email-service/get-started/send-emails/) with an onboarded sender domain and add a `send_email` binding named `EMAIL`. The Workers Free plan only permits verified destination addresses; arbitrary public registration requires a plan that supports sending to the intended recipients.
+2. Apply the D1 migrations to the intended database with `npx wrangler d1 migrations apply familyhub --remote` (use the actual database name). Back up the entire database before applying migrations. Applying the account schema does not change the existing singleton planner row or select account mode.
+3. Freeze all legacy planner writes and export a verified backup using the export step in [Migrate to D1](#migrate-to-d1) or [Backup and restore](#backup-and-restore), depending on the current backend. Keep the freeze until the imported data is verified and all clients have reloaded. Configure `AUTH_MODE=accounts`, `PLANNER_STORAGE=d1`, `APP_ORIGIN` (the exact public HTTPS origin, with no path), and `EMAIL_FROM` (an address on the onboarded domain), and deploy with the `EMAIL` and D1 bindings. Keep both feature switches enabled and restrict the service to the operator during cutover. Configure Cloudflare WAF rate limiting and abuse protection for `POST /api/account` before opening public registration; built-in per-IP and per-address limits are not a substitute for edge protection.
+
+   For example, add the following properties to the Worker configuration, replacing the example origin and sender and preserving existing bindings and variables:
+
+   ```jsonc
+   "send_email": [{ "name": "EMAIL" }],
+   "vars": {
+     "AUTH_MODE": "accounts",
+     "PLANNER_STORAGE": "d1",
+     "APP_ORIGIN": "https://familyhub.example",
+     "EMAIL_FROM": "noreply@familyhub.example"
+   }
+   ```
+
+4. Sign in with the intended owner's email, confirm the link, and create the family.
+5. Identify the new family's UUID in D1, confirming both its name and owner. For example, save the following query output to a **new private file**; it contains email addresses. Replace the database name if necessary.
+
+   ```sh
+   umask 077
+   set -o noclobber
+   npx wrangler d1 execute familyhub --remote --json --command="SELECT f.id, f.name, u.email FROM families f JOIN family_memberships m ON m.family_id = f.id JOIN users u ON u.id = m.user_id WHERE m.role = 'owner'" > /path/to/private-backups/families.json
+   ```
+
+   Review that file locally, then replace `FAMILY_UUID` below with the verified UUID and use fresh private filenames. The import fails rather than overwrite a planner that has already been modified.
+
+   ```sh
+   node scripts/planner-backup.js prepare-family-import /path/to/private-backups/github.json FAMILY_UUID /path/to/private-backups/family-import.sql
+   npx wrangler d1 execute familyhub --remote --file=/path/to/private-backups/family-import.sql
+   npx wrangler d1 execute familyhub --remote --json --command="SELECT state_json, updated_at FROM family_planners WHERE family_id = 'FAMILY_UUID'" > /path/to/private-backups/family-result.json
+   node scripts/planner-backup.js verify-d1 /path/to/private-backups/family-result.json /path/to/private-backups/github.json
+   ```
+
+   If the source is D1, substitute the verified `d1-backup.json` for `github.json`. Verify the app loads the intended activities, saves, and reloads them; verify a different test family cannot access them. Only then allow other users and resume writes. Preserve the old database and backup. Once account mode accepts writes, the old singleton and GitHub data become stale; rolling back without reconciliation loses newer changes.
+
+Email links are single-use: sign-in links expire in 15 minutes and invitations in seven days. The recipient confirms the email address shown before proceeding. Sessions expire after seven days; signing out revokes the current session. Owners can invite members by email, and members can create or switch families. Each family has a separate planner. Sound Space settings remain local to the browser. Account mode is still a shared-family application, not an appliance catalog.
+
+The existing planner backup utility exports one planner, **not** accounts, memberships, invitations, or sessions. Set up and rehearse a protected whole-database backup/recovery process for account mode; D1 Time Travel restoration overwrites the target database. Treat email addresses and backup files as private data.
+
+#### Isolated account-mode development
+
+The checked-in [local fixture](./tests/fixtures/wrangler.accounts.jsonc) uses a dummy database ID and simulated email; it does not send actual email. Its `APP_ORIGIN` is `http://127.0.0.1:8891`. Wrangler logs simulated email content or paths to local files; those links grant sign-in access, so use synthetic addresses and keep logs and files private.
+
+```sh
+npm run build
+npx wrangler d1 migrations apply familyhub-accounts-local-test --local --config tests/fixtures/wrangler.accounts.jsonc
+npx wrangler dev --config tests/fixtures/wrangler.accounts.jsonc --ip 127.0.0.1 --port 8891
+```
+
+Open the printed URL, request a link for a synthetic address, and use the simulated message to confirm it. Do not use the production `wrangler.jsonc` for isolated tests: its `familyhub` D1 binding is configured as remote.
 
 ### Migrate to D1
 
