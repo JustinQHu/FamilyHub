@@ -1,8 +1,8 @@
 export const FEATURE_FLAGS = Object.freeze({
   passcodeProtectionEnabled: true,
-  githubDiscussionPersistenceEnabled: true
+  plannerPersistenceEnabled: true
 })
 
-export function isGitHubDiscussionPersistenceEnabled(flags = FEATURE_FLAGS) {
-  return flags.passcodeProtectionEnabled && flags.githubDiscussionPersistenceEnabled
+export function isPlannerPersistenceEnabled(flags = FEATURE_FLAGS) {
+  return flags.passcodeProtectionEnabled && flags.plannerPersistenceEnabled
 }

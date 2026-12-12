@@ -1,28 +1,30 @@
 # FamilyHub
 
-FamilyHub is a responsive Vue app with two features: Family Planner, a shared activity picker, and Sound Space, a device-local background-noise player for focus, relaxation, and sleep. A shared passcode protects both features.
+FamilyHub is a responsive Vue app with two features: Activity Planner, a shared activity picker, and Sound Space, a device-local background-noise player for focus, relaxation, and sleep. A shared passcode protects both features.
 
 ## Using FamilyHub
 
-Open the app and log in with the shared passcode. Use the navigation menu to switch between Family Planner and Sound Space; the menu moves to the top on smaller screens.
+Open the app and log in with the shared passcode. Use the navigation menu to switch between Activity Planner and Sound Space; the menu moves to the top on smaller screens.
 
 | Page | URL | Purpose |
 | --- | --- | --- |
-| Family Planner | `/` or `/planner/` | Manage, choose, and track family activities. |
+| Activity Planner | `/` or `/planner/` | Manage, choose, and track family activities. |
 | Sound Space | `/sleep/` | Play background noise for focus, relaxation, or sleep. |
 
 Direct visits and refreshes work at each URL. The HTML entry points all load the same Vue app; switching pages within the app does not reload it.
 
-### Family Planner
+### Activity Planner
 
-![Family Planner showing activities, the weighted chooser, and completed activities](docs/family-planner.png)
+![Earlier planner interface showing activities, the weighted chooser, and completed activities](docs/family-planner.png)
+
+The screenshot predates the Activity Planner rename.
 
 - Add family activities and prevent duplicate pending entries.
 - Edit pending activities while preserving their completion history.
 - Remove activities that are no longer desired.
 - Spin an animated, weighted chooser that favors activities completed fewer times.
 - Mark the selected activity completed, view completion counts, and move activities back to the pending list.
-- Synchronize the shared planner through a GitHub Discussion.
+- Synchronize the shared planner through Cloudflare D1 or a GitHub Discussion.
 
 ### Sound Space
 
@@ -33,7 +35,7 @@ Sound can continue while switching between pages in FamilyHub or locking the scr
 
 On Safari, this audio stream may be silent or interrupted; WebKit has an [open issue with this playback path](https://bugs.webkit.org/show_bug.cgi?id=173863). Lock-screen playback has not been verified on an iPhone.
 
-Settings are stored in the browser's local storage, not shared through GitHub or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them. The volume slider controls app volume, not measured sound level. The listening guide provides approximate room-noise references; use a sound level meter at the listening position rather than treating the slider as a dB meter.
+Settings are stored in the browser's local storage, not shared through the planner backend or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them. The volume slider controls app volume, not measured sound level. The listening guide provides approximate room-noise references; use a sound level meter at the listening position rather than treating the slider as a dB meter.
 
 ## Tech Stack
 
@@ -41,7 +43,7 @@ Settings are stored in the browser's local storage, not shared through GitHub or
 - Vite (with Vue DevTools plugin)
 - Cloudflare Workers Static Assets
 - Cloudflare Pages Functions (compiled as a Worker)
-- GitHub GraphQL API
+- Cloudflare D1 or GitHub GraphQL API for planner persistence
 - Pinia
 - Web Audio, HTML audio, and Media Session APIs
 - ECMAScript modules (ESM)
@@ -86,7 +88,7 @@ The build writes the frontend to `dist/` and compiles the Functions Worker to `.
 npm run preview
 ```
 
-The Vite development server and preview server do not run the Cloudflare Worker. When enabled, the passcode gate and GitHub sync are provided by the Worker deployment.
+The Vite development server and preview server do not run the Cloudflare Worker. When enabled, the passcode gate and planner sync are provided by the Worker deployment.
 
 ## Cloudflare Workers Setup
 
@@ -94,7 +96,13 @@ The app is deployed as a Cloudflare Worker named `familyplanner`, with Vite's ou
 
 The Worker name is set in [`wrangler.jsonc`](./wrangler.jsonc). If your existing Worker uses a different name, change it there before deploying. Manual workflow runs upload a version of the existing `familyplanner` Worker and expose it at the `manual-preview-familyplanner` Version URL.
 
-### GitHub Discussion
+### Planner Storage
+
+The planner supports `PLANNER_STORAGE=github` or `PLANNER_STORAGE=d1`. An unset value defaults to `github` to preserve existing deployments. D1 must be explicitly bound, initialized, and selected; there is no automatic migration or fallback if D1 is unavailable. Invalid configuration and uninitialized databases result in an error.
+
+The existing deployment remains on GitHub until the [D1 cutover](#migrate-to-d1) is completed. D1 stores the whole planner snapshot and a revision in one row. Sound Space settings remain local to each browser.
+
+### GitHub Discussion (existing backend)
 
 1. Enable Discussions for the repository and create or select the configured category.
 2. Create a fine-grained GitHub token scoped to that repository with **Discussions: Read and write** permission.
@@ -117,23 +125,108 @@ Edit [`feature-flags.js`](./functions/_lib/feature-flags.js) to turn the two fea
 ```js
 export const FEATURE_FLAGS = Object.freeze({
   passcodeProtectionEnabled: true,
-  githubDiscussionPersistenceEnabled: true
+  plannerPersistenceEnabled: true
 })
 ```
 
-Both switches default to `true`. GitHub Discussion persistence is only active when **both** switches are enabled. If passcode protection is off, the app automatically disables the Discussion API even if persistence is set to `true`; this prevents public, unauthenticated writes using the server-held GitHub token. If persistence is off, the planner runs without GitHub sync. In either local-only mode, planner changes remain in memory and are lost when the page is reloaded. Sound Space settings remain in browser storage.
+Both switches default to `true`. Planner persistence is only active when **both** switches are enabled. If passcode protection is off, the app automatically disables the planner API even if persistence is set to `true`; this prevents public, unauthenticated writes. If persistence is off, the planner runs without shared sync. In either local-only mode, planner changes remain in memory and are lost when the page is reloaded. Sound Space settings remain in browser storage.
 
-The feature switches are code configuration, not a settings screen. Change the booleans and rebuild/redeploy to apply the selected behavior. With both switches off, no passcode or GitHub credentials are needed.
+The feature switches are code configuration, not a settings screen. Change the booleans and rebuild/redeploy to apply the selected behavior. With both switches off, no passcode or storage credentials are needed.
 
 On first load, the app creates a Discussion with the configured title if one does not already exist in the selected category. It stores pending activities, completed activities/counts, and the spinner's selected activity as JSON in the Discussion body. Existing FamilyPlanner data remains compatible; keep your current Discussion title to retain it. For a new installation, use a new title (for example, `FamilyHub Data`) rather than reusing a legacy todo/wait-list Discussion, whose format is not migrated.
 
 If the app reports that the configured Discussion has content but no FamilyHub JSON block, it found an existing Discussion with that exact title/category but could not recognize its body. To avoid destroying existing content, the app will not replace it automatically. Set `DISCUSSION_TITLE` to a new, unused title, or migrate the Discussion body to the FamilyHub planner JSON format.
 
-Discussion visibility follows the repository's visibility. Use a private repository if the planner data should not be public. The GitHub token, passcode, and session signing key must only be stored as Cloudflare secrets; never put them in Vite environment variables or frontend code. Add a Cloudflare rate-limiting rule for `POST /api/auth/login` to limit passcode guessing.
+Discussion visibility follows the repository's visibility. Use a private repository if the planner data should not be public. Store production app credentials as Cloudflare secrets; never put them in Vite environment variables or frontend code. Add a Cloudflare rate-limiting rule for `POST /api/auth/login` to limit passcode guessing.
+
+### Migrate to D1
+
+These are manual production operations, not part of deployment. First rehearse them with test data and a separate test database. You need Cloudflare account access with D1 and Worker permissions and Node.js. The database, binding, migration, and restore of real data have not been performed by this repository.
+
+1. Create a D1 database, then add its actual ID to the existing [`wrangler.jsonc`](./wrangler.jsonc) as a top-level property, preserving the other properties:
+
+   ```sh
+   npx wrangler d1 create familyhub-planner
+   ```
+
+   ```jsonc
+   "d1_databases": [
+     {
+       "binding": "DB",
+       "database_name": "familyhub-planner",
+       "database_id": "REPLACE_WITH_CREATED_DATABASE_ID"
+     }
+   ]
+   ```
+
+   Apply the schema to that database. Keep `PLANNER_STORAGE` unset or `github` for now; deploying the binding alone does not migrate data or change the backend.
+
+   ```sh
+   npx wrangler d1 migrations apply familyhub-planner --remote
+   ```
+
+2. Freeze **all planner writes** until cutover is verified: block users and all deployed versions or other clients that can write, pause automatic deployments, and do not edit the Discussion directly. Make sure in-flight saves have finished. The export is a point-in-time snapshot, not continuous replication.
+
+3. Store the existing `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO`, `DISCUSSION_CATEGORY`, and `DISCUSSION_TITLE` in a private environment file outside the repository. Create a private backup directory, replace `/path/to/private-backups` and the environment-file path below with your actual paths, and use new filenames. The export is read-only and refuses a missing or ambiguous Discussion; it does not create one. Review and retain the original backup securely.
+
+   ```sh
+   umask 077
+   set -o noclobber
+   node --env-file=/path/to/private-migration.env scripts/planner-backup.js export-github /path/to/private-backups/github.json
+   node scripts/planner-backup.js prepare-import /path/to/private-backups/github.json /path/to/private-backups/import.sql
+   npx wrangler d1 execute familyhub-planner --remote --file=/path/to/private-backups/import.sql
+   npx wrangler d1 execute familyhub-planner --remote --json --command="SELECT state_json, updated_at FROM planner_state WHERE id = 1" > /path/to/private-backups/import-result.json
+   node scripts/planner-backup.js verify-d1 /path/to/private-backups/import-result.json /path/to/private-backups/github.json
+   ```
+
+   Run and check each command before continuing. Import is insert-only and fails if a planner already exists; it does not overwrite existing data. Stop on any error or mismatch. The SQL, query results, and JSON backups contain private planner data: keep them outside the repository with restricted access, protect copies and retention, and never commit or share them.
+
+4. Verify recovery into a **separate** database using [Backup and restore](#backup-and-restore), without touching the imported production database. Once the comparison succeeds, add `"PLANNER_STORAGE": "d1"` under `vars` in [`wrangler.jsonc`](./wrangler.jsonc), preserving any existing variables, and deploy the Worker with the `DB` binding. Verify the app loads the imported activities, performs a save, and still shows it after reloading. Then lift the write freeze and resume deployment.
+
+   Reopen all clients after the freeze so they reload the current revision. Preview versions use the production Worker's bindings, so keep them from writing during migration too. Once D1 accepts writes, the GitHub Discussion is stale: switching back without migrating later changes would lose them. Preserve the pre-cutover backup and plan a separate reconciliation before any rollback.
+
+### Backup and restore
+
+Take regular private exports of D1, and verify recovery into a separate database. Use the same private-directory and new-filename precautions as above:
+
+```sh
+umask 077
+set -o noclobber
+npx wrangler d1 execute familyhub-planner --remote --json --command="SELECT state_json, updated_at FROM planner_state WHERE id = 1" > /path/to/private-backups/d1-result.json
+node scripts/planner-backup.js export-d1 /path/to/private-backups/d1-result.json /path/to/private-backups/d1-backup.json
+```
+
+For a restore drill, create a **different** D1 database, add it as another entry in `d1_databases` with a different binding and its actual database ID, and apply the schema to it. Then import and compare the backup, replacing `familyhub-restore` with that database's name:
+
+```sh
+npx wrangler d1 migrations apply familyhub-restore --remote
+node scripts/planner-backup.js prepare-import /path/to/private-backups/d1-backup.json /path/to/private-backups/restore.sql
+npx wrangler d1 execute familyhub-restore --remote --file=/path/to/private-backups/restore.sql
+npx wrangler d1 execute familyhub-restore --remote --json --command="SELECT state_json, updated_at FROM planner_state WHERE id = 1" > /path/to/private-backups/restore-result.json
+node scripts/planner-backup.js verify-d1 /path/to/private-backups/restore-result.json /path/to/private-backups/d1-backup.json
+```
+
+Keep the original database and backup intact during the drill. To recover service from an older backup, first freeze writes, preserve the current database, restore and verify a separate database, then switch the production `DB` binding to that verified database and redeploy. Explicitly account for changes made since the backup; restoring an older snapshot loses those changes unless reconciled. Invalidate existing sessions (rotate `SESSION_SECRET`) and require clients to log in and reload before resuming writes, so stale browser state cannot overwrite the restored snapshot.
+
+Cloudflare D1 Time Travel can also restore a database, but restoration overwrites its current state. Consult [Cloudflare's Time Travel documentation](https://developers.cloudflare.com/d1/reference/time-travel/) and retain an independent backup; prefer rehearsing recovery in a separate database.
+
+### Local D1 testing
+
+This uses only an isolated local database and synthetic data; it does not use or change the production D1 database or GitHub Discussion. The fixture's database ID is local-only and must not be used in production. Commands below require a fresh `empty-planner.sql` path:
+
+```sh
+npm run build
+npx wrangler d1 migrations apply familyhub-local-test --local --config tests/fixtures/wrangler.d1.jsonc
+node scripts/planner-backup.js prepare-empty /path/to/private-backups/empty-planner.sql
+npx wrangler d1 execute familyhub-local-test --local --config tests/fixtures/wrangler.d1.jsonc --file=/path/to/private-backups/empty-planner.sql
+npx wrangler dev --config tests/fixtures/wrangler.d1.jsonc --var PASSCODE:local-test-password --var SESSION_SECRET:local-test-session-secret-32-characters
+```
+
+Open the printed local URL, sign in with `local-test-password`, add a synthetic activity, and reload to check persistence. The insert intentionally fails if the local planner has already been initialized. The sample credentials are only for local testing.
 
 ### Run Locally with Workers
 
-Use Wrangler to test the full app locally. Unlike `npm run dev`, Wrangler serves the built Vite site and runs the compiled `functions/` routes as a Worker.
+For the GitHub backend, use Wrangler to test the full app locally. Unlike `npm run dev`, Wrangler serves the built Vite site and runs the compiled `functions/` routes as a Worker. For isolated D1 testing instead, see [Local D1 testing](#local-d1-testing).
 
 1. Use a **test GitHub repository** with Discussions enabled. Create the category you plan to configure and a fine-grained token with **Discussions: Read and write** permission for that repository. Local saves update the real Discussion.
 2. Create `.dev.vars` in the project root with local-only values:
@@ -157,7 +250,7 @@ Use Wrangler to test the full app locally. Unlike `npm run dev`, Wrangler serves
    ```
 
    Open the local URL printed by Wrangler and log in with the passcode.
-4. Open Family Planner, add or complete an activity, then reload the page to confirm it was saved to the test Discussion. Use the menu to switch to Sound Space, and **Log out** to return to the login page.
+4. Open Activity Planner, add or complete an activity, then reload the page to confirm it was saved to the test Discussion. Use the menu to switch to Sound Space, and **Log out** to return to the login page.
 
 Run `npm run build` again after changing frontend files so Wrangler serves the latest `dist/` output and Worker bundle. Stop Wrangler with Ctrl+C. Do not use a production repository or token for local testing.
 
@@ -169,7 +262,7 @@ The GitHub Actions workflow at [`.github/workflows/deploy-cloudflare-workers.yml
 
 You can also run it manually from **GitHub → Actions → Deploy to Cloudflare Workers → Run workflow**. Enter a branch name, tag, or commit SHA in `source_ref`; manual runs upload that source as a Worker version without changing the production deployment. Visit the stable alias [manual-preview-familyplanner.geek-huqijun.workers.dev](https://manual-preview-familyplanner.geek-huqijun.workers.dev).
 
-**Version URLs use the production Worker's variables, secrets, and bindings.** The preview version can read and write the production GitHub Discussion. Only upload trusted refs, and be aware that testing planner changes can change live data. The version URL is public when enabled in Cloudflare; the app's passcode gate still applies.
+**Version URLs use the production Worker's variables, secrets, and bindings.** The preview version can read and write the configured production planner backend. Only upload trusted refs, and be aware that testing planner changes can change live data. The version URL is public when enabled in Cloudflare; the app's passcode gate still applies.
 
 To create a GitHub Release after a successful production deployment, set `APP_VERSION` near the top of the workflow file (for example, `"1.0.0"`). The workflow creates a release titled `1.0.0` with the matching `1.0.0` tag, targeting the deployed commit. Leave it empty to disable release creation. Manual preview runs do not create releases, and an existing release with that version is left unchanged. The current workflow release version is `1.0.1`.
 
@@ -202,13 +295,13 @@ The app uses three Pinia stores:
 - `SpinList` stores the activity currently selected by the spinner.
 - `CompletedList` stores completed activities and aggregate completion counts.
 
-When an activity is selected and marked complete, it moves from pending activities to the completed list with its count incremented. Activities may then be moved back to the pending list with a `Move back` action, preserving their cumulative count. Planner changes are synced to GitHub Discussions using optimistic updates with a 500ms debounce; stale-write protection returns HTTP 409 when another session has modified the data since the last load.
+When an activity is selected and marked complete, it moves from pending activities to the completed list with its count incremented. Activities may then be moved back to the pending list with a `Move back` action, preserving their cumulative count. Planner changes are synced using optimistic updates with a 500ms debounce; stale-write protection returns HTTP 409 when another session has modified the data since the last load.
 
-The Pages Functions are compiled into a Worker script. It gates protected page assets behind the passcode session and proxies planner reads/writes to GitHub's GraphQL API. Browser code never receives the GitHub token. The Discussion is the shared source of truth; update timestamps detect stale writes and ask the user to reload the latest shared state.
+The Pages Functions are compiled into a Worker script. It gates protected page assets behind the passcode session and reads/writes the configured shared backend. GitHub credentials remain server-side. D1 uses an atomic revision-checked update; conflicts ask the user to reload the latest shared state.
 
 ### Sound Space
 
-Sound Space generates a continuous white, pink, or brown noise stream using Web Audio and plays it through an HTML audio element. The volume slider controls digital gain. Where supported, Media Session provides lock-screen controls and the Audio Session API requests background playback. A timed session ends after the chosen duration or at the next occurrence of the chosen stop time; browser throttling or suspension can delay that check. Settings are independent of planner synchronization and remain in local storage even when the planner's GitHub persistence is disabled.
+Sound Space generates a continuous white, pink, or brown noise stream using Web Audio and plays it through an HTML audio element. The volume slider controls digital gain. Where supported, Media Session provides lock-screen controls and the Audio Session API requests background playback. A timed session ends after the chosen duration or at the next occurrence of the chosen stop time; browser throttling or suspension can delay that check. Settings are independent of planner synchronization and remain in local storage even when planner persistence is disabled.
 
 ## Project Structure
 
@@ -231,7 +324,7 @@ src/
 │   ├── Spinner.vue            # Weighted random spinner using inverse-count probability
 │   └── CompletedList.vue      # Completed activities panel with move-back action
 ├── pages/
-│   ├── PlannerPage.vue        # Family Planner page and sync status
+│   ├── PlannerPage.vue        # Activity Planner page and sync status
 │   └── SleepPage.vue          # Sound Space page and playback controls
 ├── stores/
 │   ├── TodoList.js           # Pending activities store (CRUD operations)

@@ -2,22 +2,22 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   FEATURE_FLAGS,
-  isGitHubDiscussionPersistenceEnabled
+  isPlannerPersistenceEnabled
 } from '../functions/_lib/feature-flags.js'
 
 test('both features are enabled by default to preserve current behavior', () => {
   assert.equal(FEATURE_FLAGS.passcodeProtectionEnabled, true)
-  assert.equal(FEATURE_FLAGS.githubDiscussionPersistenceEnabled, true)
-  assert.equal(isGitHubDiscussionPersistenceEnabled(), true)
+  assert.equal(FEATURE_FLAGS.plannerPersistenceEnabled, true)
+  assert.equal(isPlannerPersistenceEnabled(), true)
 })
 
-test('Discussion persistence cannot be enabled without passcode protection', () => {
-  assert.equal(isGitHubDiscussionPersistenceEnabled({
+test('planner persistence cannot be enabled without passcode protection', () => {
+  assert.equal(isPlannerPersistenceEnabled({
     passcodeProtectionEnabled: false,
-    githubDiscussionPersistenceEnabled: true
+    plannerPersistenceEnabled: true
   }), false)
-  assert.equal(isGitHubDiscussionPersistenceEnabled({
+  assert.equal(isPlannerPersistenceEnabled({
     passcodeProtectionEnabled: true,
-    githubDiscussionPersistenceEnabled: false
+    plannerPersistenceEnabled: false
   }), false)
 })

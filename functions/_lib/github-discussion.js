@@ -124,8 +124,9 @@ async function getRepositoryAndCategory(env) {
   return { repository, category }
 }
 
-async function findDiscussion(env, categoryId) {
+async function findDiscussion(env, categoryId, requireUnique = false) {
   let cursor = null
+  let match = null
 
   while (true) {
     const result = await graphql(env, `
@@ -148,11 +149,17 @@ async function findDiscussion(env, categoryId) {
     if (!connection) throw new Error('GitHub did not return Discussion data for the configured repository.')
 
     const matches = connection.nodes.filter((item) => item.title === env.DISCUSSION_TITLE.trim())
-    if (matches.length > 1) {
+    if (matches.length > 1 || (match && matches.length)) {
       throw new Error(`More than one GitHub Discussion is titled "${env.DISCUSSION_TITLE.trim()}".`)
     }
-    if (matches.length === 1) return matches[0]
-    if (!connection.pageInfo.hasNextPage) return null
+    if (matches.length) {
+      match = matches[0]
+      if (!requireUnique) return match
+    }
+    if (!connection.pageInfo.hasNextPage) return match
+    if (!connection.pageInfo.endCursor || connection.pageInfo.endCursor === cursor) {
+      throw new Error('GitHub returned an invalid Discussion pagination cursor.')
+    }
     cursor = connection.pageInfo.endCursor
   }
 }
@@ -195,6 +202,15 @@ export async function loadPlannerState(env) {
   const discussion = await getDiscussion(env)
   const state = parseDiscussionState(discussion.body ?? '')
   return { state, discussionId: discussion.id }
+}
+
+export async function loadExistingPlannerState(env) {
+  assertConfiguration(env)
+  const { category } = await getRepositoryAndCategory(env)
+  const discussion = await findDiscussion(env, category.id, true)
+  if (!discussion) throw new Error('The configured GitHub Discussion was not found. No backup was created.')
+  if (typeof discussion.body !== 'string') throw new Error('The GitHub Discussion body is missing. No backup was created.')
+  return { state: parseDiscussionState(discussion.body), discussionId: discussion.id }
 }
 
 export async function savePlannerState(env, input, expectedUpdatedAt) {

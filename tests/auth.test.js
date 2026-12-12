@@ -27,6 +27,13 @@ test('app entry pages expose the large favicon for browser favorites', async () 
   assert.equal(icon.readUInt32BE(20), 180)
 })
 
+test('planner entry points use the Activity Planner title', async () => {
+  for (const path of ['../index.html', '../planner/index.html']) {
+    const html = await readFile(new URL(path, import.meta.url), 'utf8')
+    assert.match(html, /<title>Activity Planner \| FamilyHub<\/title>/)
+  }
+})
+
 test('session tokens validate only when signed and not expired', async () => {
   const now = 1_800_000_000_000
   const token = await createSessionToken(sessionSecret, now)
@@ -112,7 +119,7 @@ test('middleware protects both app pages and allows authenticated access', async
     assert.match(loginPage, /href="\/favicon-32x32-v5\.png"/)
     assert.match(loginPage, /href="\/apple-touch-icon-v5\.png"/)
     assert.match(loginPage, /Log in with the shared family passcode/)
-    assert.match(loginPage, /Family Planner and Sound Space/)
+    assert.match(loginPage, /Activity Planner and Sound Space/)
     assert.match(loginPage, /window\.location\.reload\(\)/)
     assert.match(response.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/)
     assert.match(response.headers.get('Content-Security-Policy'), /img-src 'self'/)

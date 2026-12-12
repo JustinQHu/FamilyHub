@@ -17,13 +17,13 @@ const {
 const reloadPage = () => window.location.reload()
 
 const syncStatusText = {
-  disabled: FEATURE_FLAGS.githubDiscussionPersistenceEnabled
-    ? 'GitHub sync needs passcode protection'
-    : 'GitHub persistence is off',
+  disabled: FEATURE_FLAGS.plannerPersistenceEnabled
+    ? 'Planner sync needs passcode protection'
+    : 'Planner persistence is off',
   loading: 'Loading shared planner…',
   pending: 'Changes waiting to sync…',
-  saving: 'Saving to GitHub…',
-  saved: 'Synced with GitHub'
+  saving: 'Saving shared planner…',
+  saved: 'Planner synced'
 }
 
 </script>
@@ -32,7 +32,7 @@ const syncStatusText = {
   <div class="app-shell">
     <header class="app-header">
       <p class="welcome">Make a little memory today</p>
-      <h1>Family Planner</h1>
+      <h1>Activity Planner</h1>
       <div v-if="isReady && FEATURE_FLAGS.passcodeProtectionEnabled" class="header-tools">
         <span class="sync-status" role="status" aria-live="polite">
           {{ syncStatusText[status] || 'Planner sync needs attention' }}
@@ -41,7 +41,7 @@ const syncStatusText = {
     </header>
 
     <p v-if="status === 'disabled'" class="local-mode-note">
-      {{ syncStatusText.disabled }}. Planner changes are not saved to GitHub.
+      {{ syncStatusText.disabled }}. Planner changes are not saved.
     </p>
 
     <div v-if="!isReady" class="load-state" role="status" aria-live="polite">

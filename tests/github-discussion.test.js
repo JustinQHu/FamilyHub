@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { loadPlannerState, savePlannerState } from '../functions/_lib/github-discussion.js'
+import { loadExistingPlannerState, loadPlannerState, savePlannerState } from '../functions/_lib/github-discussion.js'
 import { discussionBody, EMPTY_PLANNER_STATE } from '../functions/_lib/planner-state.js'
 
 const env = {
@@ -49,6 +49,7 @@ test('loading creates the configured Discussion when it does not exist', async (
           discussionCategories: { nodes: [{ id: 'category-id', name: 'General' }] }
         }
       })
+
     }
     if (request.query.includes('FindDiscussion')) {
       return graphResponse({
@@ -72,6 +73,87 @@ test('loading creates the configured Discussion when it does not exist', async (
     assert.deepEqual(result.state, EMPTY_PLANNER_STATE)
     assert.equal(result.discussionId, 'discussion-id')
     assert.equal(requests.length, 3)
+  } finally {
+    restoreFetch()
+  }
+})
+
+test('migration refuses to create a missing Discussion', async () => {
+  const restoreFetch = useFetchStub(async (_url, options) => {
+    const request = JSON.parse(options.body)
+    if (request.query.includes('GetRepository')) {
+      return graphResponse({
+        repository: {
+          id: 'repository-id',
+          discussionCategories: { nodes: [{ id: 'category-id', name: 'General' }] }
+        }
+      })
+    }
+    if (request.query.includes('FindDiscussion')) {
+      return graphResponse({
+        repository: { discussions: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } }
+      })
+    }
+    throw new Error('Migration must not create or modify a Discussion.')
+  })
+
+  try {
+    await assert.rejects(loadExistingPlannerState(env), /not found.*No backup was created/)
+  } finally {
+    restoreFetch()
+  }
+})
+
+test('migration rejects duplicate Discussion titles across pages', async () => {
+  const restoreFetch = useFetchStub(async (_url, options) => {
+    const request = JSON.parse(options.body)
+    if (request.query.includes('GetRepository')) {
+      return graphResponse({
+        repository: {
+          id: 'repository-id',
+          discussionCategories: { nodes: [{ id: 'category-id', name: 'General' }] }
+        }
+      })
+    }
+    return graphResponse({
+      repository: {
+        discussions: {
+          nodes: [{ id: request.variables.cursor || 'first', title: env.DISCUSSION_TITLE, body: discussionBody(EMPTY_PLANNER_STATE) }],
+          pageInfo: { hasNextPage: !request.variables.cursor, endCursor: 'second' }
+        }
+      }
+    })
+  })
+  try {
+    assert.equal((await loadPlannerState(env)).discussionId, 'first')
+    await assert.rejects(loadExistingPlannerState(env), /More than one GitHub Discussion/)
+  } finally {
+    restoreFetch()
+  }
+})
+
+test('migration refuses a missing Discussion body rather than exporting empty data', async () => {
+  const restoreFetch = useFetchStub(async (_url, options) => {
+    const request = JSON.parse(options.body)
+    if (request.query.includes('GetRepository')) {
+      return graphResponse({
+        repository: {
+          id: 'repository-id',
+          discussionCategories: { nodes: [{ id: 'category-id', name: 'General' }] }
+        }
+      })
+    }
+    return graphResponse({
+      repository: {
+        discussions: {
+          nodes: [{ id: 'discussion-id', title: env.DISCUSSION_TITLE, body: null }],
+          pageInfo: { hasNextPage: false, endCursor: null }
+        }
+      }
+    })
+  })
+  try {
+    await assert.rejects(loadExistingPlannerState(env), /body is missing.*No backup was created/)
   } finally {
     restoreFetch()
   }

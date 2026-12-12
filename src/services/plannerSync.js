@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { useCompletedListStore } from '@/stores/CompletedList'
 import { useSpinListStore } from '@/stores/SpinList'
 import { useTodoListStore } from '@/stores/TodoList'
-import { FEATURE_FLAGS, isGitHubDiscussionPersistenceEnabled } from '../../functions/_lib/feature-flags.js'
+import { FEATURE_FLAGS, isPlannerPersistenceEnabled } from '../../functions/_lib/feature-flags.js'
 
 async function readResponse(response) {
   let result
@@ -31,7 +31,7 @@ export function usePlannerSync() {
   const errorMessage = ref('')
   const hasConflict = ref(false)
   const revision = ref(null)
-  const persistenceEnabled = isGitHubDiscussionPersistenceEnabled()
+  const persistenceEnabled = isPlannerPersistenceEnabled()
 
   let saveTimer
   let isSaving = false

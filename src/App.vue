@@ -11,7 +11,7 @@ const currentPage = ref(window.location.pathname.startsWith('/sleep') ? 'sleep' 
 
 function updatePage() {
   currentPage.value = window.location.pathname.startsWith('/sleep') ? 'sleep' : 'planner'
-  document.title = currentPage.value === 'sleep' ? 'Sound Space | FamilyHub' : 'Family Planner | FamilyHub'
+  document.title = currentPage.value === 'sleep' ? 'Sound Space | FamilyHub' : 'Activity Planner | FamilyHub'
 }
 
 function navigate(event, path) {
@@ -40,7 +40,7 @@ onUnmounted(() => window.removeEventListener('popstate', updatePage))
         <a href="/planner/" :aria-current="currentPage === 'planner' ? 'page' : undefined"
           @click="navigate($event, '/planner/')">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h3m-3 3h7"/></svg>
-          Family Planner
+          Activity Planner
         </a>
         <a href="/sleep/" :aria-current="currentPage === 'sleep' ? 'page' : undefined"
           @click="navigate($event, '/sleep/')">

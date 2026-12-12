@@ -1,16 +1,24 @@
 import { errorMessage, jsonResponse } from '../_lib/http.js'
-import { isGitHubDiscussionPersistenceEnabled } from '../_lib/feature-flags.js'
-import { loadPlannerState, savePlannerState } from '../_lib/github-discussion.js'
+import { isPlannerPersistenceEnabled } from '../_lib/feature-flags.js'
+import * as github from '../_lib/github-discussion.js'
+import * as d1 from '../_lib/d1-planner.js'
+
+function plannerStorage(env) {
+  const backend = env.PLANNER_STORAGE ?? 'github'
+  if (backend === 'github') return github
+  if (backend === 'd1') return d1
+  throw new Error('The planner storage backend is not configured correctly.')
+}
 
 function persistenceDisabledResponse() {
-  return jsonResponse({ error: 'GitHub Discussion persistence is disabled by feature configuration.' }, 503)
+  return jsonResponse({ error: 'Planner persistence is disabled by feature configuration.' }, 503)
 }
 
 export async function onRequestGet({ env }) {
-  if (!isGitHubDiscussionPersistenceEnabled()) return persistenceDisabledResponse()
+  if (!isPlannerPersistenceEnabled()) return persistenceDisabledResponse()
 
   try {
-    const result = await loadPlannerState(env)
+    const result = await plannerStorage(env).loadPlannerState(env)
     return jsonResponse({ state: result.state })
   } catch (error) {
     return jsonResponse({ error: `Could not load planner data: ${errorMessage(error)}` }, 502)
@@ -18,7 +26,7 @@ export async function onRequestGet({ env }) {
 }
 
 export async function onRequestPut({ request, env }) {
-  if (!isGitHubDiscussionPersistenceEnabled()) return persistenceDisabledResponse()
+  if (!isPlannerPersistenceEnabled()) return persistenceDisabledResponse()
 
   if (!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) {
     return jsonResponse({ error: 'Expected a JSON planner update.' }, 415)
@@ -45,7 +53,7 @@ export async function onRequestPut({ request, env }) {
   }
 
   try {
-    const result = await savePlannerState(env, input, input.expectedUpdatedAt)
+    const result = await plannerStorage(env).savePlannerState(env, input, input.expectedUpdatedAt)
     if (result.conflict) {
       return jsonResponse({
         error: 'Planner data changed in another session. Reload the latest shared data before saving again.',

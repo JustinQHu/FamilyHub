@@ -47,7 +47,7 @@ const LOGIN_PAGE = `<!doctype html>
     <main>
       <span class="brand-mark" aria-hidden="true">F</span>
       <h1>Welcome to FamilyHub</h1>
-      <p>Log in with the shared family passcode to access Family Planner and Sound Space.</p>
+      <p>Log in with the shared family passcode to access Activity Planner and Sound Space.</p>
       <form id="login-form">
         <label for="passcode">Passcode</label>
         <input id="passcode" name="passcode" type="password" autocomplete="current-password" required autofocus>
