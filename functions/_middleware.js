@@ -8,6 +8,8 @@ const LOGIN_PAGE = `<!doctype html>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=4" sizes="64x64">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=4" sizes="any">
     <title>Log in | FamilyHub</title>
     <style>
       * { box-sizing: border-box; }
@@ -158,7 +160,7 @@ export async function onRequest(context) {
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+      'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
     }
   })
 }

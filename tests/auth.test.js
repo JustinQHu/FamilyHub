@@ -85,9 +85,11 @@ test('middleware protects both app pages and allows authenticated access', async
     assert.equal(response.status, 200)
     const loginPage = await response.text()
     assert.match(loginPage, /Welcome to FamilyHub/)
+    assert.match(loginPage, /href="\/favicon\.svg\?v=4"/)
     assert.match(loginPage, /Log in with the shared family passcode/)
     assert.match(loginPage, /window\.location\.reload\(\)/)
     assert.match(response.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/)
+    assert.match(response.headers.get('Content-Security-Policy'), /img-src 'self'/)
   }
 
   const missingConfig = await middleware({

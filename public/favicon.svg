@@ -1,13 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="15" fill="#182440"/>
-  <rect x="11" y="13" width="42" height="40" rx="7" fill="#ffffff"/>
-  <path d="M11 20a7 7 0 0 1 7-7h28a7 7 0 0 1 7 7v5H11z" fill="#4658cb"/>
-  <path d="M22 10v8M42 10v8" fill="none" stroke="#fffdf8" stroke-linecap="round" stroke-width="4"/>
-  <circle cx="23" cy="33" r="3" fill="#c0e3e7"/>
-  <circle cx="32" cy="33" r="3" fill="#c0e3e7"/>
-  <circle cx="41" cy="33" r="3" fill="#c0e3e7"/>
-  <circle cx="23" cy="42" r="3" fill="#c0e3e7"/>
-  <circle cx="32" cy="42" r="3" fill="#c0e3e7"/>
-  <circle cx="41" cy="42" r="7" fill="#85d9d8"/>
-  <path d="M41 37v5l4 2" fill="none" stroke="#17233c" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <defs>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#85d9d8"/>
+      <stop offset="1" stop-color="#a9a7f5"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="18" fill="url(#brand)"/>
+  <path d="M22 16h23v7H30v8h13v7H30v11h-8z" fill="#182440"/>
 </svg>
