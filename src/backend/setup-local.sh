@@ -25,15 +25,31 @@ echo "🐍 Checking Python version..."
 PYTHON_VERSION=$(python3 --version 2>&1 | awk '{print $2}')
 echo "   Python version: $PYTHON_VERSION"
 
-# Create virtual environment if it doesn't exist
-if [ ! -d "venv" ]; then
+# Check if venv needs to be recreated (shebang paths might be broken after moving directories)
+RECREATE_VENV=false
+if [ -d "venv" ]; then
+    # Test if venv works by checking if pip is usable
+    if ! venv/bin/pip --version >/dev/null 2>&1; then
+        echo "⚠️  Virtual environment is broken (likely from directory move)"
+        RECREATE_VENV=true
+    fi
+fi
+
+# Create or recreate virtual environment
+if [ ! -d "venv" ] || [ "$RECREATE_VENV" = true ]; then
+    if [ "$RECREATE_VENV" = true ]; then
+        echo ""
+        echo "🗑️  Removing broken virtual environment..."
+        rm -rf venv
+    fi
+    
     echo ""
     echo "📦 Creating virtual environment..."
     python3 -m venv venv
     echo "✅ Virtual environment created"
 else
     echo ""
-    echo "✅ Virtual environment already exists"
+    echo "✅ Virtual environment already exists and working"
 fi
 
 # Activate virtual environment
@@ -50,8 +66,12 @@ echo "✅ Dependencies installed"
 # Initialize database
 echo ""
 echo "🗄️  Initializing SQLite database..."
-python -c "from app.database import init_db; init_db()" 2>/dev/null
-echo "✅ Database initialized at: familyhub.db"
+python -c "
+from app.database import init_db
+from app import models  # Import models to register them with SQLAlchemy
+init_db()
+print('✅ Database initialized at: familyhub.db')
+"
 
 # Show summary
 echo ""

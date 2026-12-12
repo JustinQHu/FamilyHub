@@ -7,7 +7,7 @@ import os
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../../src/backend'))
 
-from app.database import init_db, get_session
+from app.database import init_db, get_db
 
 
 def test_database_initialization(db):
@@ -30,9 +30,7 @@ def test_session_lifecycle(db):
     
     # Create a user
     user = User(
-        email="lifecycle@example.com",
-        username="lifecycleuser",
-        password_hash="hashed_password"
+        email="lifecycle@example.com"
     )
     db.add(user)
     db.commit()
