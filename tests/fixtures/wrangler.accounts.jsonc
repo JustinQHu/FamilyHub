@@ -17,8 +17,7 @@
     {
       "binding": "familyhub",
       "database_name": "familyhub-accounts-local-test",
-      "database_id": "00000000-0000-0000-0000-000000000002",
-      "migrations_dir": "../../migrations"
+      "database_id": "00000000-0000-0000-0000-000000000002"
     }
   ],
   "send_email": [{ "name": "EMAIL" }]

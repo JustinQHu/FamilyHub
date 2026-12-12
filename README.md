@@ -128,21 +128,27 @@ npx wrangler dev
 npm run build
 ```
 
-2. Apply D1 migrations locally:
+2. Set up the migrations symlink (one-time):
 
 ```sh
-npx wrangler d1 migrations apply familyhub-local --local --config tests/fixtures/wrangler.accounts.jsonc
+cd tests/fixtures && ln -s ../../migrations migrations && cd ../..
 ```
 
-3. Run the Worker with the full-mode fixture:
+3. Apply D1 migrations locally:
+
+```sh
+npx wrangler d1 migrations apply familyhub-accounts-local-test --local --config tests/fixtures/wrangler.accounts.jsonc
+```
+
+4. Run the Worker with the full-mode fixture:
 
 ```sh
 npx wrangler dev --config tests/fixtures/wrangler.accounts.jsonc --ip 127.0.0.1 --port 8891
 ```
 
-4. Open the printed URL, sign up with a synthetic email (e.g., `test@example.com`). Wrangler logs the confirmation link to the terminal. Click it to verify and create a family.
+5. Open the printed URL, sign up with a synthetic email (e.g., `test@example.com`). Wrangler logs the confirmation link to the terminal. Click it to verify and create a family.
 
-5. Test inviting members, switching families, and Activity Planner data isolation.
+6. Test inviting members, switching families, and Activity Planner data isolation.
 
 **Note**: The fixture uses simulated email; check Wrangler logs for confirmation links.
 

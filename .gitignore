@@ -39,3 +39,4 @@ __screenshots__/
 
 # Vite
 *.timestamp-*-*.mjs
+tests/fixtures/migrations
