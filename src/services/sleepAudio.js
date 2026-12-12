@@ -41,37 +41,26 @@ export function makeNoiseSamples(type, length, sampleRate, random = Math.random)
       samples[i] = white * 0.5
     }
   }
-  // Blend the end into the beginning to prevent a click when the buffer loops.
+  // Equal-power blending avoids a volume dip when unrelated noise segments overlap.
   const fade = Math.min(Math.floor(sampleRate * 0.1), Math.floor(length / 2))
   for (let i = 0; i < fade; i++) {
-    const weight = (i + 1) / fade
-    samples[length - fade + i] = samples[length - fade + i] * (1 - weight) + samples[i] * weight
+    const angle = (i + 1) / fade * Math.PI / 2
+    samples[length - fade + i] = samples[length - fade + i] * Math.cos(angle) + samples[i] * Math.sin(angle)
   }
   return samples
 }
 
-export function noiseToWav(samples, sampleRate, gain) {
-  const buffer = new ArrayBuffer(44 + samples.length * 2)
-  const view = new DataView(buffer)
-  const writeText = (offset, text) => {
-    for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i))
-  }
-  writeText(0, 'RIFF')
-  view.setUint32(4, buffer.byteLength - 8, true)
-  writeText(8, 'WAVE')
-  writeText(12, 'fmt ')
-  view.setUint32(16, 16, true)
-  view.setUint16(20, 1, true)
-  view.setUint16(22, 1, true)
-  view.setUint32(24, sampleRate, true)
-  view.setUint32(28, sampleRate * 2, true)
-  view.setUint16(32, 2, true)
-  view.setUint16(34, 16, true)
-  writeText(36, 'data')
-  view.setUint32(40, samples.length * 2, true)
-  for (let i = 0; i < samples.length; i++) {
-    const sample = Math.max(-1, Math.min(1, samples[i] * gain))
-    view.setInt16(44 + i * 2, Math.round(sample * (sample < 0 ? 32768 : 32767)), true)
-  }
-  return new Blob([buffer], { type: 'audio/wav' })
+export function createNoiseStream(context, type, volume) {
+  const buffer = context.createBuffer(1, context.sampleRate * 20, context.sampleRate)
+  buffer.copyToChannel(makeNoiseSamples(type, buffer.length, context.sampleRate), 0)
+  const source = context.createBufferSource()
+  source.buffer = buffer
+  source.loop = true
+  source.loopStart = 0.1
+  const gain = context.createGain()
+  gain.gain.value = volumeToGain(volume)
+  const destination = context.createMediaStreamDestination()
+  source.connect(gain).connect(destination)
+  source.start()
+  return { source, gain, stream: destination.stream }
 }

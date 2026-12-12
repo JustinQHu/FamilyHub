@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { gainToDecibels, makeNoiseSamples, nextWakeTime, noiseToWav, volumeToGain } from '../src/services/sleepAudio.js'
+import { createNoiseStream, gainToDecibels, makeNoiseSamples, nextWakeTime, volumeToGain } from '../src/services/sleepAudio.js'
 
 test('volume displays digital gain in decibels, including mute', () => {
   assert.equal(gainToDecibels(volumeToGain(0)), -Infinity)
@@ -35,22 +35,49 @@ test('each noise produces finite, distinct samples with a continuous loop bounda
   assert.throws(() => makeNoiseSamples('unknown', 10, 1000), /valid noise/)
 })
 
-test('generated WAV contains mono PCM samples at the requested gain', async () => {
-  const wav = noiseToWav(new Float32Array([-1, 0, 0.5, 1]), 44100, 0.3)
-  const bytes = await wav.arrayBuffer()
-  const view = new DataView(bytes)
-  assert.equal(wav.type, 'audio/wav')
-  assert.equal(Buffer.from(bytes, 0, 4).toString(), 'RIFF')
-  assert.equal(view.getUint32(4, true), 44)
-  assert.equal(Buffer.from(bytes, 8, 4).toString(), 'WAVE')
-  assert.equal(view.getUint16(20, true), 1)
-  assert.equal(view.getUint16(22, true), 1)
-  assert.equal(view.getUint32(24, true), 44100)
-  assert.equal(view.getUint16(34, true), 16)
-  assert.equal(view.getUint32(40, true), 8)
-  assert.deepEqual([0, 1, 2, 3].map(i => view.getInt16(44 + i * 2, true)), [-9830, 0, 4915, 9830])
+test('noise crossfade maintains power instead of fading down at the loop', () => {
+  let normalPower = 0
+  let fadePower = 0
+  for (let seed = 1; seed <= 200; seed++) {
+    let state = seed
+    const random = () => {
+      state = (state * 16807) % 2147483647
+      return state / 2147483647
+    }
+    const samples = makeNoiseSamples('white', 2000, 1000, random)
+    for (let i = 40; i < 60; i++) {
+      normalPower += samples[500 + i] ** 2
+      fadePower += samples[1900 + i] ** 2
+    }
+  }
+  assert.ok(fadePower / normalPower > 0.9 && fadePower / normalPower < 1.1)
+})
 
-  const muted = new DataView(await noiseToWav(new Float32Array([1, -1]), 44100, 0).arrayBuffer())
-  assert.equal(muted.getInt16(44, true), 0)
-  assert.equal(muted.getInt16(46, true), 0)
+test('noise plays as a continuously looping stream with adjustable gain', () => {
+  const destination = { stream: {} }
+  const gain = { gain: {}, connect: target => assert.equal(target, destination) }
+  const source = {
+    connect: target => {
+      assert.equal(target, gain)
+      return target
+    },
+    start: () => { source.started = true }
+  }
+  const context = {
+    sampleRate: 1000,
+    createBuffer: (channels, length, rate) => {
+      assert.equal(channels, 1)
+      assert.equal(rate, 1000)
+      return { length, copyToChannel: samples => assert.equal(samples.length, length) }
+    },
+    createBufferSource: () => source,
+    createGain: () => gain,
+    createMediaStreamDestination: () => destination
+  }
+  const result = createNoiseStream(context, 'pink', 15)
+  assert.equal(result.stream, destination.stream)
+  assert.equal(result.gain.gain.value, volumeToGain(15))
+  assert.equal(source.loop, true)
+  assert.equal(source.loopStart, 0.1)
+  assert.equal(source.started, true)
 })

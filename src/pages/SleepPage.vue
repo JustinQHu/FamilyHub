@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import {
-  gainToDecibels, makeNoiseSamples, nextWakeTime, noiseToWav, volumeToGain
+  createNoiseStream, gainToDecibels, nextWakeTime, volumeToGain
 } from '../services/sleepAudio.js'
 
 const storageKey = 'familyplanner-acoustic-sleep-v1'
@@ -16,10 +16,12 @@ const volumeGain = computed(() => volumeToGain(settings.volume))
 const volumeDecibels = computed(() => volumeGain.value === 0
   ? 'Muted (−∞ dB)'
   : `${gainToDecibels(volumeGain.value).toFixed(1)} dB`)
-const sampleRate = 44100
 let audio
-let audioUrl
-let samples
+let context
+let source
+let gain
+let stream
+let previousAudioSessionType
 let wakeAt
 let timer
 let disposed = false
@@ -67,14 +69,36 @@ function stopSound(message) {
     const oldAudio = audio
     audio = null
     oldAudio.pause()
+    oldAudio.srcObject = null
     oldAudio.removeAttribute('src')
     oldAudio.load()
   }
-  if (audioUrl) {
-    URL.revokeObjectURL(audioUrl)
-    audioUrl = null
+  if (source) {
+    source.stop()
+    source.disconnect()
+    source = null
   }
-  samples = null
+  if (stream) {
+    for (const track of stream.getTracks()) track.stop()
+    stream = null
+  }
+  if (context) {
+    const oldContext = context
+    context = null
+    oldContext.onstatechange = null
+    void oldContext.close().catch(() => {
+      error.value = 'Could not release the audio device. Reload the page if audio continues.'
+    })
+  }
+  gain = null
+  if (previousAudioSessionType !== undefined) {
+    try {
+      navigator.audioSession.type = previousAudioSessionType
+    } catch (cause) {
+      console.warn('Could not restore the audio session type.', cause)
+    }
+    previousAudioSessionType = undefined
+  }
   if ('mediaSession' in navigator) {
     navigator.mediaSession.playbackState = 'none'
     navigator.mediaSession.metadata = null
@@ -107,7 +131,12 @@ async function resumeSound() {
   const currentAudio = audio
   const version = playbackVersion
   try {
-    await currentAudio.play()
+    await Promise.all([context.resume(), currentAudio.play()])
+    if (audio === currentAudio && version === playbackVersion && context.state === 'running') {
+      paused.value = false
+      status.value = playingStatus()
+      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'
+    }
   } catch {
     if (audio === currentAudio && version === playbackVersion) {
       paused.value = true
@@ -123,11 +152,33 @@ async function startSound() {
   status.value = 'Starting sound...'
   try {
     wakeAt = nextWakeTime(settings.wakeTime)
-    samples = makeNoiseSamples(settings.noise, sampleRate * 20, sampleRate).subarray(sampleRate / 10)
-    audioUrl = URL.createObjectURL(noiseToWav(samples, sampleRate, volumeGain.value))
-    const newAudio = new Audio(audioUrl)
+    const AudioContext = window.AudioContext || window.webkitAudioContext
+    if (!AudioContext) throw new Error('Audio playback is not supported in this browser.')
+    const newAudio = new Audio()
+    if (!('srcObject' in newAudio)) throw new Error('Continuous audio is not supported in this browser.')
     audio = newAudio
-    newAudio.loop = true
+    if (navigator.audioSession) {
+      try {
+        const oldType = navigator.audioSession.type
+        navigator.audioSession.type = 'playback'
+        previousAudioSessionType = oldType
+      } catch (cause) {
+        console.warn('Could not configure the audio session for background playback.', cause)
+      }
+    }
+    context = new AudioContext()
+    const newContext = context
+    const noise = createNoiseStream(newContext, settings.noise, settings.volume)
+    source = noise.source
+    gain = noise.gain
+    stream = noise.stream
+    newAudio.srcObject = stream
+    newContext.onstatechange = () => {
+      if (context === newContext && playing.value && newContext.state !== 'running') {
+        status.value = 'Audio is interrupted by your browser or device. Select Resume sound to try again.'
+        paused.value = true
+      }
+    }
     newAudio.onplay = () => {
       if (audio !== newAudio || newAudio.paused) return
       paused.value = false
@@ -145,8 +196,9 @@ async function startSound() {
       stopSound('')
       error.value = 'Audio playback failed. Start the sound again to retry.'
     }
-    await newAudio.play()
+    await Promise.all([newContext.resume(), newAudio.play()])
     if (disposed || audio !== newAudio) return
+    if (newContext.state !== 'running') throw new Error('Audio could not start. Check your browser and device settings.')
     playing.value = true
     status.value = playingStatus()
     if ('mediaSession' in navigator) {
@@ -170,26 +222,8 @@ async function startSound() {
   }
 }
 
-async function updateVolume() {
-  if (!audio) return
-  saveSettings()
-  const currentAudio = audio
-  const version = ++playbackVersion
-  const wasPaused = currentAudio.paused
-  const oldUrl = audioUrl
-  audioUrl = URL.createObjectURL(noiseToWav(samples, sampleRate, volumeGain.value))
-  currentAudio.src = audioUrl
-  URL.revokeObjectURL(oldUrl)
-  if (!wasPaused) {
-    try {
-      await currentAudio.play()
-    } catch {
-      if (audio === currentAudio && version === playbackVersion) {
-        paused.value = true
-        error.value = 'Could not apply the volume while playing. Select Resume sound to try again.'
-      }
-    }
-  }
+function updateVolume() {
+  if (gain) gain.gain.value = volumeGain.value
 }
 
 onMounted(() => {
@@ -242,7 +276,7 @@ onUnmounted(() => {
             <span>Volume <span class="volume-value" aria-hidden="true">{{ volumeDecibels }}</span></span>
             <input v-model.number="settings.volume" type="range" min="0" max="100" step="1" :disabled="starting"
               :aria-valuetext="`${settings.volume} percent, ${volumeDecibels} digital gain`"
-              aria-describedby="volume-help" @change="updateVolume">
+              aria-describedby="volume-help" @input="updateVolume" @change="playing && saveSettings()">
           </label>
           <p id="volume-help" class="volume-help">Digital gain relative to the generated sound, not measured speaker loudness.</p>
         </section>
@@ -255,7 +289,7 @@ onUnmounted(() => {
         <p v-if="status" class="status" role="status" aria-live="polite">{{ status }}</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
       </form>
-      <p class="note">Settings are saved only in this browser on this device. Start the sound yourself; it stops at the next wake time. Sound can continue when you switch pages or lock your screen. Keep the app open: browser or device restrictions may interrupt playback or delay stopping. Volume changes apply when you release the slider.</p>
+      <p class="note">Settings are saved only in this browser on this device. Start the sound yourself; it stops at the next wake time. Sound can continue when you switch pages or lock your screen. Keep the app open: browser or device restrictions may interrupt playback or delay stopping.</p>
     </div>
   </main>
 </template>

@@ -31,7 +31,9 @@ Direct visits and refreshes work at each URL. The HTML entry points all load the
 1. Choose a bedtime, wake time, white/pink/brown noise, and volume. Select **Save schedule** to keep these settings on the current device.
 2. Select **Start sound** to begin playback. Starting also saves the current settings; volume changes made during playback are saved too. Sound stops when you select **Stop sound** or at the next occurrence of the wake time. Bedtime does not automatically start playback.
 
-Sound can continue while switching between pages in FamilyHub or locking the screen, but stops when you log out or close the app. Lock-screen media controls are available on supported devices. Keep the app open: browser or device power settings may interrupt playback or delay stopping, so test on your device. Volume changes apply when you release the slider. This feature is not an alarm.
+Sound can continue while switching between pages in FamilyHub or locking the screen, but stops when you log out or close the app. Lock-screen media controls are available on supported devices. Keep the app open: browser or device power settings may interrupt playback or delay stopping, so test on your device. This feature is not an alarm.
+
+On Safari, this audio stream may be silent or interrupted; WebKit has an [open issue with this playback path](https://bugs.webkit.org/show_bug.cgi?id=173863). Lock-screen playback has not been verified on an iPhone.
 
 Settings are stored in the browser's local storage, not shared through GitHub or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them. The dB readout is digital gain relative to the generated sound, not a measurement of speaker loudness.
 
@@ -43,7 +45,7 @@ Settings are stored in the browser's local storage, not shared through GitHub or
 - Cloudflare Pages Functions (compiled as a Worker)
 - GitHub GraphQL API
 - Pinia
-- HTML audio and Media Session APIs
+- Web Audio, HTML audio, and Media Session APIs
 - ECMAScript modules (ESM)
 - CSS
 
@@ -208,7 +210,7 @@ The Pages Functions are compiled into a Worker script. It gates protected page a
 
 ### Acoustic Sleep
 
-The sleep page generates looping white, pink, or brown noise locally as WAV audio and plays it through an HTML audio element. The volume slider controls digital gain in the generated audio. Where supported, Media Session provides lock-screen controls. The page calculates the next local wake time and checks it while playback is active; browser throttling or suspension can delay that check. Sleep settings are independent of planner synchronization and remain in local storage even when the planner's GitHub persistence is disabled.
+The sleep page generates a continuous white, pink, or brown noise stream using Web Audio and plays it through an HTML audio element. The volume slider controls digital gain. Where supported, Media Session provides lock-screen controls and the Audio Session API requests background playback. The page calculates the next local wake time and checks it while playback is active; browser throttling or suspension can delay that check. Sleep settings are independent of planner synchronization and remain in local storage even when the planner's GitHub persistence is disabled.
 
 ## Project Structure
 
