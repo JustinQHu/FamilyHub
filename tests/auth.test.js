@@ -112,6 +112,7 @@ test('middleware protects both app pages and allows authenticated access', async
     assert.match(loginPage, /href="\/favicon-32x32-v5\.png"/)
     assert.match(loginPage, /href="\/apple-touch-icon-v5\.png"/)
     assert.match(loginPage, /Log in with the shared family passcode/)
+    assert.match(loginPage, /Family Planner and Sound Space/)
     assert.match(loginPage, /window\.location\.reload\(\)/)
     assert.match(response.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/)
     assert.match(response.headers.get('Content-Security-Policy'), /img-src 'self'/)

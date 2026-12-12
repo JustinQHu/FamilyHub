@@ -1,15 +1,15 @@
 # FamilyHub
 
-FamilyHub is a responsive Vue app with two features: Family Planner, a shared activity picker, and Acoustic Sleep, a device-local sleep schedule and background-noise player. A shared passcode protects both features.
+FamilyHub is a responsive Vue app with two features: Family Planner, a shared activity picker, and Sound Space, a device-local background-noise player for focus, relaxation, and sleep. A shared passcode protects both features.
 
 ## Using FamilyHub
 
-Open the app and log in with the shared passcode. Use the navigation menu to switch between Family Planner and Acoustic Sleep; the menu moves to the top on smaller screens.
+Open the app and log in with the shared passcode. Use the navigation menu to switch between Family Planner and Sound Space; the menu moves to the top on smaller screens.
 
 | Page | URL | Purpose |
 | --- | --- | --- |
 | Family Planner | `/` or `/planner/` | Manage, choose, and track family activities. |
-| Acoustic Sleep | `/sleep/` | Save a sleep schedule and play background noise. |
+| Sound Space | `/sleep/` | Play background noise for focus, relaxation, or sleep. |
 
 Direct visits and refreshes work at each URL. The HTML entry points all load the same Vue app; switching pages within the app does not reload it.
 
@@ -24,12 +24,10 @@ Direct visits and refreshes work at each URL. The HTML entry points all load the
 - Mark the selected activity completed, view completion counts, and move activities back to the pending list.
 - Synchronize the shared planner through a GitHub Discussion.
 
-### Acoustic Sleep
+### Sound Space
 
-![Acoustic Sleep showing the sleep schedule, noise options, and volume control](docs/acoustic-sleep.png)
-
-1. Choose a bedtime, wake time, white/pink/brown noise, and volume. Select **Save schedule** to keep these settings on the current device.
-2. Select **Start sound** to begin playback. Starting also saves the current settings; volume changes made during playback are saved too. Sound stops when you select **Stop sound** or at the next occurrence of the wake time. Bedtime does not automatically start playback.
+1. Choose white, pink, or brown noise and a volume. Play until stopped, set a duration from 1 to 1,440 minutes, or choose a stop time for a sleep schedule. Bedtime is for reference only and does not automatically start playback.
+2. Select **Start sound** to begin playback, or **Save settings** to keep the choices on this device. Starting also saves the settings; volume changes made during playback are saved too. Existing Acoustic Sleep settings retain their scheduled stop time.
 
 Sound can continue while switching between pages in FamilyHub or locking the screen, but stops when you log out or close the app. Lock-screen media controls are available on supported devices. Keep the app open: browser or device power settings may interrupt playback or delay stopping, so test on your device. This feature is not an alarm.
 
@@ -123,7 +121,7 @@ export const FEATURE_FLAGS = Object.freeze({
 })
 ```
 
-Both switches default to `true`. GitHub Discussion persistence is only active when **both** switches are enabled. If passcode protection is off, the app automatically disables the Discussion API even if persistence is set to `true`; this prevents public, unauthenticated writes using the server-held GitHub token. If persistence is off, the planner runs without GitHub sync. In either local-only mode, planner changes remain in memory and are lost when the page is reloaded. Acoustic Sleep settings remain in browser storage.
+Both switches default to `true`. GitHub Discussion persistence is only active when **both** switches are enabled. If passcode protection is off, the app automatically disables the Discussion API even if persistence is set to `true`; this prevents public, unauthenticated writes using the server-held GitHub token. If persistence is off, the planner runs without GitHub sync. In either local-only mode, planner changes remain in memory and are lost when the page is reloaded. Sound Space settings remain in browser storage.
 
 The feature switches are code configuration, not a settings screen. Change the booleans and rebuild/redeploy to apply the selected behavior. With both switches off, no passcode or GitHub credentials are needed.
 
@@ -159,7 +157,7 @@ Use Wrangler to test the full app locally. Unlike `npm run dev`, Wrangler serves
    ```
 
    Open the local URL printed by Wrangler and log in with the passcode.
-4. Open Family Planner, add or complete an activity, then reload the page to confirm it was saved to the test Discussion. Use the menu to switch to Acoustic Sleep, and **Log out** to return to the login page.
+4. Open Family Planner, add or complete an activity, then reload the page to confirm it was saved to the test Discussion. Use the menu to switch to Sound Space, and **Log out** to return to the login page.
 
 Run `npm run build` again after changing frontend files so Wrangler serves the latest `dist/` output and Worker bundle. Stop Wrangler with Ctrl+C. Do not use a production repository or token for local testing.
 
@@ -208,9 +206,9 @@ When an activity is selected and marked complete, it moves from pending activiti
 
 The Pages Functions are compiled into a Worker script. It gates protected page assets behind the passcode session and proxies planner reads/writes to GitHub's GraphQL API. Browser code never receives the GitHub token. The Discussion is the shared source of truth; update timestamps detect stale writes and ask the user to reload the latest shared state.
 
-### Acoustic Sleep
+### Sound Space
 
-The sleep page generates a continuous white, pink, or brown noise stream using Web Audio and plays it through an HTML audio element. The volume slider controls digital gain. Where supported, Media Session provides lock-screen controls and the Audio Session API requests background playback. The page calculates the next local wake time and checks it while playback is active; browser throttling or suspension can delay that check. Sleep settings are independent of planner synchronization and remain in local storage even when the planner's GitHub persistence is disabled.
+Sound Space generates a continuous white, pink, or brown noise stream using Web Audio and plays it through an HTML audio element. The volume slider controls digital gain. Where supported, Media Session provides lock-screen controls and the Audio Session API requests background playback. A timed session ends after the chosen duration or at the next occurrence of the chosen stop time; browser throttling or suspension can delay that check. Settings are independent of planner synchronization and remain in local storage even when the planner's GitHub persistence is disabled.
 
 ## Project Structure
 
@@ -234,7 +232,7 @@ src/
 │   └── CompletedList.vue      # Completed activities panel with move-back action
 ├── pages/
 │   ├── PlannerPage.vue        # Family Planner page and sync status
-│   └── SleepPage.vue          # Acoustic Sleep page and playback controls
+│   └── SleepPage.vue          # Sound Space page and playback controls
 ├── stores/
 │   ├── TodoList.js           # Pending activities store (CRUD operations)
 │   ├── SpinList.js           # Selected spinner activity (single selection)

@@ -1,11 +1,14 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import {
-  createNoiseStream, gainToDecibels, nextWakeTime, volumeToGain
+  createNoiseStream, gainToDecibels, normalizeSoundSettings, sessionEndTime, volumeToGain
 } from '../services/sleepAudio.js'
 
 const storageKey = 'familyplanner-acoustic-sleep-v1'
-const settings = reactive({ bedtime: '22:00', wakeTime: '07:00', noise: 'pink', volume: 15 })
+const settings = reactive({
+  bedtime: '22:00', wakeTime: '07:00', noise: 'pink', volume: 15,
+  stopMode: 'continuous', durationMinutes: 30
+})
 const form = ref(null)
 const status = ref('')
 const error = ref('')
@@ -22,7 +25,7 @@ let source
 let gain
 let stream
 let previousAudioSessionType
-let wakeAt
+let stopAt
 let timer
 let disposed = false
 let playbackVersion = 0
@@ -38,18 +41,17 @@ function setMediaAction(action, handler) {
   }
 }
 
-function validSettings(value) {
-  return value && typeof value === 'object' &&
-    /^([01]\d|2[0-3]):[0-5]\d$/.test(value.bedtime) &&
-    /^([01]\d|2[0-3]):[0-5]\d$/.test(value.wakeTime) &&
-    ['white', 'pink', 'brown'].includes(value.noise) &&
-    Number.isInteger(value.volume) && value.volume >= 0 && value.volume <= 100
-}
-
 function saveSettings() {
   if (!form.value.reportValidity()) return false
+  let validSettings
   try {
-    localStorage.setItem(storageKey, JSON.stringify(settings))
+    validSettings = normalizeSoundSettings(settings)
+  } catch {
+    error.value = 'Check the duration and sleep schedule before saving your settings.'
+    return false
+  }
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(validSettings))
     error.value = ''
     return true
   } catch {
@@ -58,8 +60,8 @@ function saveSettings() {
   }
 }
 
-function saveSchedule() {
-  if (saveSettings()) status.value = 'Schedule and sound settings saved on this device.'
+function saveSoundSettings() {
+  if (saveSettings()) status.value = 'Sound settings saved on this device.'
 }
 
 function stopSound(message) {
@@ -109,24 +111,26 @@ function stopSound(message) {
   status.value = message
 }
 
-function checkWakeTime() {
-  if (!audio) return
-  const remaining = wakeAt.getTime() - Date.now()
+function checkStopTime() {
+  if (!audio || !stopAt) return
+  const remaining = stopAt.getTime() - Date.now()
   if (remaining <= 0) {
-    stopSound('Sound stopped at your wake time.')
+    stopSound(settings.stopMode === 'at-time' ? 'Sound stopped at your chosen time.' : 'Sound stopped at the end of your session.')
   } else {
     clearTimeout(timer)
-    timer = setTimeout(checkWakeTime, Math.min(remaining, 60_000))
+    timer = setTimeout(checkStopTime, Math.min(remaining, 60_000))
   }
 }
 
 function playingStatus() {
-  return `Sound playing until ${wakeAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`
+  return stopAt
+    ? `Sound playing until ${stopAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`
+    : 'Sound playing until you stop it.'
 }
 
 async function resumeSound() {
   if (!audio) return
-  checkWakeTime()
+  checkStopTime()
   if (!audio) return
   const currentAudio = audio
   const version = playbackVersion
@@ -151,7 +155,7 @@ async function startSound() {
   starting.value = true
   status.value = 'Starting sound...'
   try {
-    wakeAt = nextWakeTime(settings.wakeTime)
+    stopAt = sessionEndTime(settings)
     const AudioContext = window.AudioContext || window.webkitAudioContext
     if (!AudioContext) throw new Error('Audio playback is not supported in this browser.')
     const newAudio = new Audio()
@@ -188,7 +192,7 @@ async function startSound() {
     newAudio.onpause = () => {
       if (audio !== newAudio || !newAudio.paused) return
       paused.value = true
-      status.value = 'Sound paused. Resume it before your wake time.'
+      status.value = stopAt ? 'Sound paused. Resume it before your session ends.' : 'Sound paused.'
       if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'
     }
     newAudio.onerror = () => {
@@ -205,7 +209,7 @@ async function startSound() {
       if ('MediaMetadata' in window) {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: `${settings.noise[0].toUpperCase()}${settings.noise.slice(1)} noise`,
-          artist: 'Acoustic Sleep'
+          artist: 'Sound Space'
         })
       }
       setMediaAction('play', () => void resumeSound())
@@ -213,7 +217,7 @@ async function startSound() {
       setMediaAction('stop', () => stopSound('Sound stopped.'))
       navigator.mediaSession.playbackState = 'playing'
     }
-    checkWakeTime()
+    checkStopTime()
   } catch (cause) {
     stopSound('')
     error.value = cause instanceof Error ? cause.message : 'Could not start audio playback.'
@@ -230,20 +234,18 @@ onMounted(() => {
   try {
     const saved = localStorage.getItem(storageKey)
     if (saved !== null) {
-      const value = JSON.parse(saved)
-      if (!validSettings(value)) throw new Error('Invalid settings')
-      Object.assign(settings, value)
+      Object.assign(settings, normalizeSoundSettings(JSON.parse(saved)))
     }
   } catch {
-    error.value = 'Could not load saved sleep settings. Check your browser storage or save your settings again.'
+    error.value = 'Could not load saved sound settings. Check your browser storage or save your settings again.'
   }
-  document.addEventListener('visibilitychange', checkWakeTime)
-  window.addEventListener('focus', checkWakeTime)
+  document.addEventListener('visibilitychange', checkStopTime)
+  window.addEventListener('focus', checkStopTime)
 })
 onUnmounted(() => {
   disposed = true
-  document.removeEventListener('visibilitychange', checkWakeTime)
-  window.removeEventListener('focus', checkWakeTime)
+  document.removeEventListener('visibilitychange', checkStopTime)
+  window.removeEventListener('focus', checkStopTime)
   stopSound('')
 })
 </script>
@@ -251,17 +253,29 @@ onUnmounted(() => {
 <template>
   <main class="sleep-page">
     <header>
-      <p class="eyebrow">Make space for rest</p>
-      <h1>Acoustic Sleep</h1>
-      <p>Set a sleep schedule and unwind with a sound that feels right for you.</p>
+      <p class="eyebrow">Make space for you</p>
+      <h1>Sound Space</h1>
+      <p>Find your background sound for focus, meditation, naps, sleep, or a moment to unwind.</p>
     </header>
     <div class="sleep-card">
-      <form ref="form" @submit.prevent="saveSchedule">
+      <form ref="form" @submit.prevent="saveSoundSettings">
         <section>
-          <h2>Your sleep schedule</h2>
-          <div class="times">
-            <label>Bedtime <input v-model="settings.bedtime" type="time" required :disabled="playing || starting"></label>
-            <label>Wake time <input v-model="settings.wakeTime" type="time" required :disabled="playing || starting"></label>
+          <h2>Your session</h2>
+          <fieldset :disabled="playing || starting">
+            <legend>When should the sound stop?</legend>
+            <label class="choice"><input v-model="settings.stopMode" type="radio" name="stop-mode" value="continuous"> <span><strong>When I stop it</strong><small>Play continuously</small></span></label>
+            <label class="choice"><input v-model="settings.stopMode" type="radio" name="stop-mode" value="duration"> <span><strong>After a duration</strong><small>For a timed session</small></span></label>
+            <label class="choice"><input v-model="settings.stopMode" type="radio" name="stop-mode" value="at-time"> <span><strong>At a set time</strong><small>For a sleep schedule</small></span></label>
+          </fieldset>
+          <div v-if="settings.stopMode === 'duration'" class="times session-detail">
+            <label>Duration (minutes) <input v-model.number="settings.durationMinutes" type="number" min="1" max="1440" step="1" required :disabled="playing || starting"></label>
+          </div>
+          <div v-if="settings.stopMode === 'at-time'" class="session-detail">
+            <div class="times">
+              <label>Bedtime <input v-model="settings.bedtime" type="time" required :disabled="playing || starting"></label>
+              <label>Stop time <input v-model="settings.wakeTime" type="time" required :disabled="playing || starting"></label>
+            </div>
+            <p class="session-help">Bedtime is for reference only; start the sound yourself.</p>
           </div>
         </section>
         <section>
@@ -281,7 +295,7 @@ onUnmounted(() => {
           <p id="volume-help" class="volume-help">Digital gain relative to the generated sound, not measured speaker loudness.</p>
         </section>
         <div class="actions">
-          <button type="submit" class="secondary" :disabled="playing || starting">Save schedule</button>
+          <button type="submit" class="secondary" :disabled="playing || starting">Save settings</button>
           <button type="button" :disabled="playing || starting" @click="startSound">Start sound</button>
           <button v-if="playing && paused" type="button" @click="resumeSound">Resume sound</button>
           <button type="button" class="secondary" :disabled="!playing" @click="stopSound('Sound stopped.')">Stop sound</button>
@@ -289,7 +303,7 @@ onUnmounted(() => {
         <p v-if="status" class="status" role="status" aria-live="polite">{{ status }}</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
       </form>
-      <p class="note">Settings are saved only in this browser on this device. Start the sound yourself; it stops at the next wake time. Sound can continue when you switch pages or lock your screen. Keep the app open: browser or device restrictions may interrupt playback or delay stopping.</p>
+      <p class="note">Settings are saved only in this browser on this device. Start the sound yourself. Sound can continue when you switch pages or lock your screen. Keep the app open: browser or device restrictions may interrupt playback or delay stopping. This is not an alarm.</p>
     </div>
   </main>
 </template>
@@ -305,7 +319,9 @@ section + section { margin-top: 2rem; padding-top: 1.75rem; border-top: 1px soli
 h2 { margin-bottom: .75rem; color: var(--color-heading); font-size: 1.12rem; font-weight: 800; }
 .times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .times label { display: grid; gap: .4rem; color: var(--color-text-muted); font-size: .9rem; font-weight: 700; }
-input[type="time"] { width: 100%; min-height: 48px; padding: .65rem .8rem; border: 1px solid var(--color-border-strong); border-radius: 10px; color: var(--color-heading); background: var(--color-surface-soft); font: inherit; }
+input[type="time"], input[type="number"] { width: 100%; min-height: 48px; padding: .65rem .8rem; border: 1px solid var(--color-border-strong); border-radius: 10px; color: var(--color-heading); background: var(--color-surface-soft); font: inherit; }
+.session-detail { margin-top: 1rem; }
+.session-help { margin-top: .5rem; color: var(--color-text-muted); font-size: .85rem; }
 fieldset { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; padding: 0; border: 0; }
 legend { margin-bottom: .6rem; color: var(--color-text-muted); font-size: .9rem; }
 .choice { display: flex; align-items: center; gap: .7rem; min-width: 0; padding: 1rem .75rem; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface-soft); cursor: pointer; }

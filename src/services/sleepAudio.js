@@ -19,6 +19,34 @@ export function nextWakeTime(wakeTime, now = new Date()) {
   return wake
 }
 
+export function normalizeSoundSettings(value) {
+  const stopMode = value?.stopMode === undefined ? 'at-time' : value.stopMode
+  const durationMinutes = value?.durationMinutes === undefined ? 30 : value.durationMinutes
+  if (!value || typeof value !== 'object' ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.bedtime) ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.wakeTime) ||
+      !['continuous', 'duration', 'at-time'].includes(stopMode) ||
+      !Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 1440 ||
+      !['white', 'pink', 'brown'].includes(value.noise) ||
+      !Number.isInteger(value.volume) || value.volume < 0 || value.volume > 100) {
+    throw new Error('Invalid sound settings.')
+  }
+  return {
+    bedtime: value.bedtime, wakeTime: value.wakeTime, noise: value.noise,
+    volume: value.volume, stopMode, durationMinutes
+  }
+}
+
+export function sessionEndTime(settings, now = new Date()) {
+  if (settings.stopMode === 'continuous') return null
+  if (settings.stopMode === 'at-time') return nextWakeTime(settings.wakeTime, now)
+  if (settings.stopMode === 'duration' && Number.isInteger(settings.durationMinutes) &&
+      settings.durationMinutes >= 1 && settings.durationMinutes <= 1440) {
+    return new Date(now.getTime() + settings.durationMinutes * 60_000)
+  }
+  throw new Error('Choose a valid session duration.')
+}
+
 export function makeNoiseSamples(type, length, sampleRate, random = Math.random) {
   if (!['white', 'pink', 'brown'].includes(type)) throw new Error('Choose a valid noise.')
   const samples = new Float32Array(length)
