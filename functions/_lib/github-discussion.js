@@ -13,7 +13,7 @@ const REQUIRED_SETTINGS = [
 
 function logGraphqlResponseError(response, query, detail) {
   const operation = query.match(/\b(?:query|mutation)\s+([_A-Za-z][_0-9A-Za-z]*)/)?.[1] ?? 'unknown'
-  console.error('[FamilyPlanner] GitHub GraphQL response error', {
+  console.error('[FamilyHub] GitHub GraphQL response error', {
     operation,
     status: response.status,
     contentType: response.headers.get('content-type'),
@@ -39,7 +39,7 @@ async function graphql(env, query, variables) {
     headers: {
       Authorization: `bearer ${env.GITHUB_TOKEN}`,
       'Content-Type': 'application/json',
-      'User-Agent': 'FamilyPlanner'
+      'User-Agent': 'FamilyHub'
     },
     body: JSON.stringify({ query, variables })
   })
@@ -178,7 +178,7 @@ async function createDiscussion(env, repositoryId, categoryId) {
   })
 
   const discussion = result.createDiscussion?.discussion
-  if (!discussion) throw new Error('GitHub did not create the FamilyPlanner Discussion.')
+  if (!discussion) throw new Error('GitHub did not create the FamilyHub Discussion.')
   return discussion
 }
 
@@ -232,7 +232,7 @@ export async function savePlannerState(env, input, expectedUpdatedAt) {
   `, { discussionId, body })
 
   if (!result.updateDiscussion?.discussion) {
-    throw new Error('GitHub did not confirm the FamilyPlanner Discussion update.')
+    throw new Error('GitHub did not confirm the FamilyHub Discussion update.')
   }
   return { conflict: false, state: nextState }
 }

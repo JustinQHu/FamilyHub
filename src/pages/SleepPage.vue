@@ -1,0 +1,228 @@
+<script setup>
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import {
+  gainToDecibels, makeNoiseSamples, nextWakeTime, volumeToGain
+} from '../services/sleepAudio.js'
+
+const storageKey = 'familyplanner-acoustic-sleep-v1'
+const settings = reactive({ bedtime: '22:00', wakeTime: '07:00', noise: 'pink', volume: 15 })
+const form = ref(null)
+const status = ref('')
+const error = ref('')
+const playing = ref(false)
+const starting = ref(false)
+const volumeGain = computed(() => volumeToGain(settings.volume))
+const volumeDecibels = computed(() => volumeGain.value === 0
+  ? 'Muted (−∞ dB)'
+  : `${gainToDecibels(volumeGain.value).toFixed(1)} dB`)
+let context
+let source
+let gain
+let wakeAt
+let timer
+let disposed = false
+
+function validSettings(value) {
+  return value && typeof value === 'object' &&
+    /^([01]\d|2[0-3]):[0-5]\d$/.test(value.bedtime) &&
+    /^([01]\d|2[0-3]):[0-5]\d$/.test(value.wakeTime) &&
+    ['white', 'pink', 'brown'].includes(value.noise) &&
+    Number.isInteger(value.volume) && value.volume >= 0 && value.volume <= 100
+}
+
+function saveSettings() {
+  if (!form.value.reportValidity()) return false
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(settings))
+    error.value = ''
+    return true
+  } catch {
+    error.value = 'Could not save settings on this device. Check your browser storage permissions.'
+    return false
+  }
+}
+
+function saveSchedule() {
+  if (saveSettings()) status.value = 'Schedule and sound settings saved on this device.'
+}
+
+function stopSound(message) {
+  clearTimeout(timer)
+  if (source) {
+    source.stop()
+    source.disconnect()
+    source = null
+  }
+  if (context) {
+    const closingContext = context
+    context = null
+    closingContext.onstatechange = null
+    void closingContext.close().catch(() => {
+      error.value = 'Could not release the audio device. Reload the page if audio continues.'
+    })
+  }
+  gain = null
+  playing.value = false
+  status.value = message
+}
+
+function checkWakeTime() {
+  if (!source) return
+  const remaining = wakeAt.getTime() - Date.now()
+  if (remaining <= 0) {
+    stopSound('Sound stopped at your wake time.')
+  } else {
+    clearTimeout(timer)
+    timer = setTimeout(checkWakeTime, Math.min(remaining, 60_000))
+  }
+}
+
+async function startSound() {
+  if (starting.value || playing.value || !form.value.reportValidity()) return
+  saveSettings()
+  starting.value = true
+  status.value = 'Starting sound...'
+  try {
+    const AudioContext = window.AudioContext || window.webkitAudioContext
+    if (!AudioContext) throw new Error('Audio playback is not supported in this browser.')
+    context = new AudioContext()
+    const startingContext = context
+    await startingContext.resume()
+    if (disposed) return
+    if (startingContext.state !== 'running') throw new Error('Audio could not start. Check your browser and device settings.')
+    wakeAt = nextWakeTime(settings.wakeTime)
+    const buffer = context.createBuffer(1, context.sampleRate * 20, context.sampleRate)
+    buffer.copyToChannel(makeNoiseSamples(settings.noise, buffer.length, context.sampleRate), 0)
+    gain = context.createGain()
+    gain.gain.value = volumeGain.value
+    const newSource = context.createBufferSource()
+    newSource.buffer = buffer
+    newSource.loop = true
+    newSource.loopStart = 0.1
+    newSource.connect(gain).connect(context.destination)
+    newSource.start()
+    source = newSource
+    context.onstatechange = () => {
+      if (context && context.state !== 'running' && source) {
+        status.value = 'Audio is interrupted by your browser or device. Stop and start it again to resume.'
+      }
+    }
+    playing.value = true
+    status.value = `Sound playing until ${wakeAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`
+    checkWakeTime()
+  } catch (cause) {
+    stopSound('')
+    error.value = cause instanceof Error ? cause.message : 'Could not start audio playback.'
+  } finally {
+    starting.value = false
+  }
+}
+
+function updateVolume() {
+  if (gain) gain.gain.value = volumeGain.value
+}
+
+onMounted(() => {
+  try {
+    const saved = localStorage.getItem(storageKey)
+    if (saved !== null) {
+      const value = JSON.parse(saved)
+      if (!validSettings(value)) throw new Error('Invalid settings')
+      Object.assign(settings, value)
+    }
+  } catch {
+    error.value = 'Could not load saved sleep settings. Check your browser storage or save your settings again.'
+  }
+  document.addEventListener('visibilitychange', checkWakeTime)
+  window.addEventListener('focus', checkWakeTime)
+})
+onUnmounted(() => {
+  disposed = true
+  document.removeEventListener('visibilitychange', checkWakeTime)
+  window.removeEventListener('focus', checkWakeTime)
+  stopSound('')
+})
+</script>
+
+<template>
+  <main class="sleep-page">
+    <header>
+      <p class="eyebrow">Make space for rest</p>
+      <h1>Acoustic Sleep</h1>
+      <p>Set a sleep schedule and unwind with a sound that feels right for you.</p>
+    </header>
+    <div class="sleep-card">
+      <form ref="form" @submit.prevent="saveSchedule">
+        <section>
+          <h2>Your sleep schedule</h2>
+          <div class="times">
+            <label>Bedtime <input v-model="settings.bedtime" type="time" required :disabled="playing || starting"></label>
+            <label>Wake time <input v-model="settings.wakeTime" type="time" required :disabled="playing || starting"></label>
+          </div>
+        </section>
+        <section>
+          <h2>Background sound</h2>
+          <fieldset :disabled="playing || starting">
+            <legend>Choose a noise</legend>
+            <label class="choice"><input v-model="settings.noise" type="radio" name="noise" value="white" required> <span><strong>White noise</strong><small>Even and airy</small></span></label>
+            <label class="choice"><input v-model="settings.noise" type="radio" name="noise" value="pink"> <span><strong>Pink noise</strong><small>Soft and balanced</small></span></label>
+            <label class="choice"><input v-model="settings.noise" type="radio" name="noise" value="brown"> <span><strong>Brown noise</strong><small>Deep and gentle</small></span></label>
+          </fieldset>
+          <label class="volume">
+            <span>Volume <span class="volume-value" aria-hidden="true">{{ volumeDecibels }}</span></span>
+            <input v-model.number="settings.volume" type="range" min="0" max="100" step="1"
+              :aria-valuetext="`${settings.volume} percent, ${volumeDecibels} digital gain`"
+              aria-describedby="volume-help" @input="updateVolume" @change="playing && saveSettings()">
+          </label>
+          <p id="volume-help" class="volume-help">Digital gain relative to the generated sound, not measured speaker loudness.</p>
+        </section>
+        <div class="actions">
+          <button type="submit" class="secondary" :disabled="playing || starting">Save schedule</button>
+          <button type="button" :disabled="playing || starting" @click="startSound">Start sound</button>
+          <button type="button" class="secondary" :disabled="!playing" @click="stopSound('Sound stopped.')">Stop sound</button>
+        </div>
+        <p v-if="status" class="status" role="status" aria-live="polite">{{ status }}</p>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+      </form>
+      <p class="note">Settings are saved only in this browser on this device. Start the sound yourself; it stops at the next wake time. Sound continues when you switch pages in this app. Keep the app open and your device awake. Browser or device restrictions may interrupt playback or delay stopping.</p>
+    </div>
+  </main>
+</template>
+
+<style scoped>
+.sleep-page { width: min(100%, 52rem); margin: 0 auto; padding: 3rem 0; color: var(--color-text); }
+header { margin-bottom: 2rem; }
+.eyebrow { color: var(--color-primary-hover); font-size: .74rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+h1 { color: var(--color-heading); font-size: clamp(2rem, 4vw, 2.75rem); font-weight: 850; letter-spacing: -.04em; }
+header p:last-child, .note { color: var(--color-text-muted); }
+.sleep-card { padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--color-border); border-radius: 20px; background: var(--color-surface); box-shadow: var(--shadow-panel); }
+section + section { margin-top: 2rem; padding-top: 1.75rem; border-top: 1px solid var(--color-border); }
+h2 { margin-bottom: .75rem; color: var(--color-heading); font-size: 1.12rem; font-weight: 800; }
+.times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.times label { display: grid; gap: .4rem; color: var(--color-text-muted); font-size: .9rem; font-weight: 700; }
+input[type="time"] { width: 100%; min-height: 48px; padding: .65rem .8rem; border: 1px solid var(--color-border-strong); border-radius: 10px; color: var(--color-heading); background: var(--color-surface-soft); font: inherit; }
+fieldset { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; padding: 0; border: 0; }
+legend { margin-bottom: .6rem; color: var(--color-text-muted); font-size: .9rem; }
+.choice { display: flex; align-items: center; gap: .7rem; min-width: 0; padding: 1rem .75rem; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface-soft); cursor: pointer; }
+.choice:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary-soft); }
+.choice span { display: grid; }
+.choice strong { color: var(--color-heading); font-weight: 700; }
+small { color: var(--color-text-muted); }
+.volume { display: grid; gap: .4rem; margin-top: 1.5rem; font-weight: 700; }
+.volume-value { float: right; color: var(--color-primary-ink); font-weight: 700; }
+.volume-help { color: var(--color-text-muted); font-size: .82rem; }
+input[type="range"] { width: 100%; }
+input { accent-color: var(--color-primary); }
+.actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 2rem; }
+button { min-height: 46px; padding: .65rem 1rem; border: 1px solid var(--color-primary); border-radius: 10px; background: var(--color-primary); color: white; font: inherit; font-weight: 700; cursor: pointer; }
+button:hover:not(:disabled) { background: var(--color-primary-hover); }
+button.secondary { border-color: var(--color-border-strong); background: var(--color-surface); color: var(--color-heading); }
+button.secondary:hover:not(:disabled) { background: var(--color-surface-soft); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.status, .error { margin: .8rem 0 0; }
+.error { color: var(--color-danger); }
+.note { margin: 1.5rem 0 0; padding-top: 1.25rem; border-top: 1px solid var(--color-border); font-size: .85rem; }
+@media (max-width: 700px) { fieldset { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .sleep-page { padding-top: 1.5rem; } }
+@media (max-width: 400px) { .times { grid-template-columns: 1fr; } }
+</style>

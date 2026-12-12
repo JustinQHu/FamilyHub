@@ -187,7 +187,7 @@ h2 {
   width: 220px;
   height: 220px;
   border-radius: 50%;
-  box-shadow: 0 8px 20px rgba(120, 72, 40, 0.14);
+  box-shadow: 0 8px 20px rgba(34, 52, 88, 0.1);
 }
 
 .ring::before {
@@ -248,14 +248,14 @@ h2 {
   place-items: center;
   border-radius: 50%;
   background: var(--color-surface);
-  box-shadow: 0 6px 18px rgba(120, 72, 40, 0.08);
+  box-shadow: 0 6px 18px rgba(34, 52, 88, 0.08);
   text-align: center;
   transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
 }
 
 .selection-picked {
   border: 3px solid var(--color-primary);
-  box-shadow: 0 0 0 8px rgba(255, 197, 61, 0.32), 0 12px 24px rgba(120, 72, 40, 0.18);
+  box-shadow: 0 0 0 8px rgba(105, 191, 200, 0.2), 0 12px 24px rgba(34, 52, 88, 0.15);
   transform: scale(1.06);
 }
 

@@ -54,26 +54,8 @@ test('passcode login issues an HttpOnly secure session cookie', async () => {
   assert.equal(invalidResponse.headers.has('Set-Cookie'), false)
 })
 
-test('middleware leaves the welcome page public and protects the planner without a session', async () => {
+test('middleware protects both app pages and allows authenticated access', async () => {
   const request = new Request('https://planner.example/')
-  const response = await middleware({
-    request,
-    env: authEnv,
-    next: async () => new Response('public welcome page', {
-      headers: { 'Content-Type': 'text/html; charset=utf-8' }
-    })
-  })
-  assert.equal(response.status, 200)
-  assert.equal(await response.text(), 'public welcome page')
-  assert.match(response.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/)
-
-  const publicWithoutAuthConfig = await middleware({
-    request: new Request('https://planner.example/'),
-    env: {},
-    next: async () => new Response('public welcome page')
-  })
-  assert.equal(publicWithoutAuthConfig.status, 200)
-
   const publicFavicon = await middleware({
     request: new Request('https://planner.example/favicon.svg'),
     env: {},
@@ -94,15 +76,26 @@ test('middleware leaves the welcome page public and protects the planner without
   assert.equal(publicFaviconIco.status, 200)
   assert.equal(await publicFaviconIco.text(), 'ico')
 
-  const plannerResponse = await middleware({
-    request: new Request('https://planner.example/planner/'),
-    env: authEnv,
-    next: async () => new Response('protected planner')
+  for (const path of ['/', '/planner/', '/sleep/', '/assets/app.js']) {
+    const response = await middleware({
+      request: new Request(`https://planner.example${path}`),
+      env: authEnv,
+      next: async () => new Response('protected app')
+    })
+    assert.equal(response.status, 200)
+    const loginPage = await response.text()
+    assert.match(loginPage, /Welcome to FamilyHub/)
+    assert.match(loginPage, /Log in with the shared family passcode/)
+    assert.match(loginPage, /window\.location\.reload\(\)/)
+    assert.match(response.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/)
+  }
+
+  const missingConfig = await middleware({
+    request,
+    env: {},
+    next: async () => new Response('protected app')
   })
-  assert.equal(plannerResponse.status, 200)
-  const loginPage = await plannerResponse.text()
-  assert.match(loginPage, /Enter the family passcode/)
-  assert.match(loginPage, /window\.location\.replace\('\/planner\/'\)/)
+  assert.equal(missingConfig.status, 503)
 
   const apiResponse = await middleware({
     request: new Request('https://planner.example/api/planner'),
@@ -112,16 +105,18 @@ test('middleware leaves the welcome page public and protects the planner without
   assert.equal(apiResponse.status, 401)
 
   const token = await createSessionToken(sessionSecret)
-  const requestWithSession = new Request('https://planner.example/planner/', {
-    headers: { Cookie: sessionCookie(token, request) }
-  })
-  const allowedResponse = await middleware({
-    request: requestWithSession,
-    env: authEnv,
-    next: async () => new Response('protected planner')
-  })
-  assert.equal(await allowedResponse.text(), 'protected planner')
-  assert.match(allowedResponse.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/)
+  for (const path of ['/', '/planner/', '/sleep/', '/assets/app.js']) {
+    const requestWithSession = new Request(`https://planner.example${path}`, {
+      headers: { Cookie: sessionCookie(token, request) }
+    })
+    const allowedResponse = await middleware({
+      request: requestWithSession,
+      env: authEnv,
+      next: async () => new Response('protected app')
+    })
+    assert.equal(await allowedResponse.text(), 'protected app')
+    assert.match(allowedResponse.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/)
+  }
 })
 
 test('middleware normalizes the planner route', async () => {
@@ -133,6 +128,17 @@ test('middleware normalizes the planner route', async () => {
 
   assert.equal(response.status, 308)
   assert.equal(response.headers.get('Location'), 'https://planner.example/planner/')
+})
+
+test('middleware normalizes the sleep route', async () => {
+  const redirect = await middleware({
+    request: new Request('https://planner.example/sleep'),
+    env: {},
+    next: async () => new Response('unexpected')
+  })
+  assert.equal(redirect.status, 308)
+  assert.equal(redirect.headers.get('Location'), 'https://planner.example/sleep/')
+
 })
 
 test('passcode comparison rejects mismatches', async () => {

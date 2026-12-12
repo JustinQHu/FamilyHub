@@ -3,131 +3,13 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta
-      name="description"
-      content="A shared family activity planner with a weighted spinner and completed memories."
-    >
-    <meta name="color-scheme" content="light">
-    <meta name="theme-color" content="#ce4329">
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" sizes="any">
+    <meta name="theme-color" content="#182440">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" sizes="any">
     <link rel="icon" type="image/x-icon" href="/favicon.ico?v=2" sizes="64x64">
-    <title>FamilyPlanner</title>
-    <style>
-      * {
-        box-sizing: border-box;
-      }
-
-      body {
-        display: grid;
-        min-height: 100vh;
-        margin: 0;
-        padding: 1.5rem;
-        place-items: center;
-        background:
-          radial-gradient(circle at 12% 10%, rgba(255, 197, 61, 0.24), transparent 26rem),
-          radial-gradient(circle at 88% 6%, rgba(18, 181, 164, 0.14), transparent 24rem),
-          linear-gradient(135deg, #fffbf4 0%, #fff3e6 60%, #effaf6 100%);
-        color: #34302b;
-        font: 16px/1.6 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      }
-
-      main {
-        position: relative;
-        width: min(100%, 42rem);
-        padding: clamp(2rem, 8vw, 4.5rem);
-        border: 1px solid #f0e2d0;
-        border-radius: 24px;
-        background: rgba(255, 253, 248, 0.94);
-        box-shadow: 0 18px 48px rgba(120, 72, 40, 0.12);
-        overflow: hidden;
-        text-align: center;
-      }
-
-      main::before {
-        content: '';
-        position: absolute;
-        inset: 0 0 auto;
-        height: 6px;
-        background: linear-gradient(90deg, #ce4329, #ffc53d, #0b7a6e);
-      }
-
-      .eyebrow {
-        margin: 0 0 0.6rem;
-        color: #b93a22;
-        font-size: 0.78rem;
-        font-weight: 800;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-      }
-
-      h1 {
-        margin: 0;
-        font-size: clamp(2.6rem, 9vw, 4.5rem);
-        font-weight: 850;
-        letter-spacing: -0.06em;
-        line-height: 1.05;
-      }
-
-      .intro {
-        max-width: 29rem;
-        margin: 1.25rem auto 1.8rem;
-        color: #6e675e;
-        font-size: 1.08rem;
-      }
-
-      .planner-link {
-        display: inline-flex;
-        min-height: 50px;
-        align-items: center;
-        justify-content: center;
-        padding: 0.75rem 1.25rem;
-        border-radius: 12px;
-        background: #ce4329;
-        box-shadow: 0 5px 0 #a3321c;
-        color: white;
-        font-weight: 800;
-        text-decoration: none;
-        transition: transform 0.15s, box-shadow 0.15s, background-color 0.15s;
-      }
-
-      .planner-link:hover {
-        background: #b93a22;
-        transform: translateY(2px);
-        box-shadow: 0 3px 0 #a3321c;
-      }
-
-      .planner-link:focus-visible {
-        outline: 3px solid rgba(206, 67, 41, 0.4);
-        outline-offset: 4px;
-      }
-
-      .note {
-        margin: 1.2rem 0 0;
-        color: #6e675e;
-        font-size: 0.88rem;
-      }
-
-      @media (max-width: 520px) {
-        main {
-          padding: 2rem 1.25rem;
-        }
-
-        h1 {
-          font-size: clamp(2rem, 10vw, 2.75rem);
-        }
-      }
-    </style>
+    <title>FamilyHub</title>
   </head>
   <body>
-    <main>
-      <p class="eyebrow">Make a little memory today</p>
-      <h1>FamilyPlanner</h1>
-      <p class="intro">
-        Keep your family’s ideas in one place, spin for your next adventure,
-        and celebrate the memories you make together.
-      </p>
-      <a class="planner-link" href="/planner/">Log in to the planner</a>
-      <p class="note">A shared place for family ideas, choices, and memories.</p>
-    </main>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
   </body>
 </html>

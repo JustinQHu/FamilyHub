@@ -65,7 +65,7 @@ const handleAdd = () => {
 
 .todo-input:focus {
   border-radius: 8px;
-  box-shadow: 0 0 0 3px rgba(206, 67, 41, 0.16);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
 }
 
 .add-button {

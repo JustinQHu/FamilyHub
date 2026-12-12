@@ -23,6 +23,11 @@ test('an empty Discussion starts with empty planner state', () => {
   assert.deepEqual(parseDiscussionState(''), EMPTY_PLANNER_STATE)
 })
 
+test('planner data from before the FamilyHub rename remains readable', () => {
+  const legacyBody = `FamilyPlanner shared data\n\n\`\`\`json\n${JSON.stringify(EMPTY_PLANNER_STATE)}\n\`\`\``
+  assert.deepEqual(parseDiscussionState(legacyBody), EMPTY_PLANNER_STATE)
+})
+
 test('planner data saved before spinner persistence loads with no selection', () => {
   const legacyState = {
     version: 1,
@@ -35,7 +40,7 @@ test('planner data saved before spinner persistence loads with no selection', ()
 })
 
 test('invalid saved activity data is rejected rather than overwritten', () => {
-  assert.throws(() => parseDiscussionState('Existing notes without planner data'), /no FamilyPlanner JSON block.*existing content is not overwritten/)
+  assert.throws(() => parseDiscussionState('Existing notes without planner data'), /no FamilyHub JSON block.*existing content is not overwritten/)
   assert.throws(() => parseDiscussionState('```json\n{bad json}\n```'), /malformed/)
   assert.throws(() => parseDiscussionState('```json\n{"todoItems":["Picnic"],"waitItems":[]}\n```'), /new Discussion title/)
   assert.throws(() => validatePlannerState({

@@ -3,45 +3,44 @@
 :root {
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
-  /* Sunny Saturday palette */
-  --color-background: #fff8ec;
-  --color-surface: #fffdf8;
-  --color-surface-soft: #fff4e3;
-  --color-text: #34302b;
-  --color-text-muted: #6e675e;
-  --color-heading: #2e2a26;
-  --color-border: #f0e2d0;
-  --color-border-strong: #e3cdb4;
+  --color-background: #f3f6fc;
+  --color-surface: #ffffff;
+  --color-surface-soft: #f5f7fc;
+  --color-text: #29364e;
+  --color-text-muted: #5b6980;
+  --color-heading: #17233c;
+  --color-border: #dce4f0;
+  --color-border-strong: #c4d0e1;
 
-  --color-primary: #ce4329;
-  --color-primary-hover: #b93a22;
-  --color-primary-ink: #a3321c;
-  --color-primary-soft: #ffe3d9;
+  --color-primary: #4658cb;
+  --color-primary-hover: #3748b3;
+  --color-primary-ink: #3545ad;
+  --color-primary-soft: #edf0ff;
 
-  --color-secondary: #0b7a6e;
-  --color-secondary-hover: #09665c;
-  --color-secondary-soft: #ddf5f0;
-  --color-secondary-border: #b9e5dd;
+  --color-secondary: #086779;
+  --color-secondary-hover: #075565;
+  --color-secondary-soft: #e6f5f6;
+  --color-secondary-border: #c0e3e7;
 
-  --color-sun: #ffc53d;
-  --color-sun-soft: #fff4d6;
-  --color-sun-ink: #8a5a00;
-  --color-sun-border: #f2d28f;
+  --color-sun: #69bfc8;
+  --color-sun-soft: #e9f6f7;
+  --color-sun-ink: #075b69;
+  --color-sun-border: #bfe3e6;
 
-  --color-berry: #c2417a;
-  --color-berry-ink: #9e2a5e;
-  --color-berry-soft: #fce4ef;
-  --color-berry-border: #f3c3d8;
+  --color-berry: #8a69c7;
+  --color-berry-ink: #69469f;
+  --color-berry-soft: #f3eefb;
+  --color-berry-border: #e1d3f4;
 
-  --color-sky: #4a9fe0;
+  --color-sky: #6d9ce0;
 
-  --color-danger: #a3321c;
-  --color-danger-soft: #ffe8e1;
-  --color-danger-border: #f5c2b5;
+  --color-danger: #a23550;
+  --color-danger-soft: #fff0f3;
+  --color-danger-border: #f2cad4;
 
-  --color-focus-ring: rgba(206, 67, 41, 0.38);
-  --shadow-panel: 0 12px 28px rgba(120, 72, 40, 0.1);
-  --shadow-button: 0 5px 0 var(--color-primary-ink);
+  --color-focus-ring: rgba(70, 88, 203, 0.48);
+  --shadow-panel: 0 14px 36px rgba(34, 52, 88, 0.07);
+  --shadow-button: 0 7px 16px rgba(70, 88, 203, 0.2);
 
   color: var(--color-text);
   background: var(--color-background);
@@ -52,10 +51,9 @@ body {
   min-height: 100vh;
   color: var(--color-text);
   background:
-    radial-gradient(circle at 10% 8%, rgba(255, 197, 61, 0.22), transparent 26rem),
-    radial-gradient(circle at 92% 4%, rgba(18, 181, 164, 0.13), transparent 24rem),
-    radial-gradient(circle at 82% 92%, rgba(194, 65, 122, 0.07), transparent 28rem),
-    linear-gradient(135deg, #fffbf4 0%, #fff3e6 60%, #effaf6 100%);
+    radial-gradient(circle at 90% 0%, rgba(133, 153, 241, 0.13), transparent 30rem),
+    radial-gradient(circle at 18% 92%, rgba(105, 191, 200, 0.1), transparent 28rem),
+    var(--color-background);
   background-attachment: fixed;
 }
 
@@ -65,20 +63,12 @@ input {
 }
 
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+a:focus-visible {
   outline: 3px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 
 #app {
-  max-width: 1280px;
   min-height: 100vh;
-  margin: 0 auto;
-  padding: 0 1.25rem;
-}
-
-@media (max-width: 900px) {
-  #app {
-    padding: 0 1rem;
-  }
 }

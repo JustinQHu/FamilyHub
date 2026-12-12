@@ -1,10 +1,12 @@
-# FamilyPlanner
+# FamilyHub
 
-FamilyPlanner is a responsive Vue 3 activity picker for families. It helps you maintain a list of possible activities, choose one with a weighted random spinner, and track completed adventures.
+FamilyHub brings together a family activity picker and Acoustic Sleep. The planner helps you choose and track family activities; Acoustic Sleep lets you set a sleep schedule and listen to background noise.
 
 ## Screenshot
 
-![FamilyPlanner app screenshot](docs/familyplanner-screenshot.png)
+Family Planner in an earlier interface:
+
+![Family Planner screenshot](docs/familyplanner-screenshot.png)
 
 ## Features
 
@@ -16,8 +18,12 @@ FamilyPlanner is a responsive Vue 3 activity picker for families. It helps you m
 - Mark the selected activity as completed.
 - View completion counts and move activities back to the pending list.
 - Protect the planner with a passcode and synchronize its shared state through a GitHub Discussion.
-- Provide a public welcome page, with the passcode-protected planner at `/planner/`.
+- Log in with a shared passcode and navigate between features using the app menu.
 - Use the app in a responsive three-column desktop layout or a single-column mobile layout.
+- Use Acoustic Sleep at `/sleep/` to save a bedtime, wake time, noise choice (white, pink, or brown), and volume on your device.
+- Start sound manually; it plays until stopped or until the next wake time while the page and audio remain active.
+
+Acoustic Sleep settings are stored in the browser's local storage, not shared through GitHub or cleared by logging out. The volume readout shows digital gain in dB relative to the generated sound, not measured speaker loudness. Start playback with the button each time; bedtime does not automatically start audio. Sound continues when navigating between app pages. Keep the app open and the device awake. Browsers or device power settings can interrupt audio or delay the wake-time stop, so this is not an alarm. Clearing browser storage removes the saved settings.
 
 ## Tech Stack
 
@@ -74,7 +80,7 @@ The Vite development server and preview server do not run the Cloudflare Worker.
 
 ## Cloudflare Workers Setup
 
-The app is deployed as a Cloudflare Worker named `familyplanner`, with Vite's output in `dist/` served as static assets. The build also compiles the existing `functions/` routes into a Worker script, preserving the passcode middleware and GitHub Discussion API. Wrangler runs the Worker before serving assets so the planner page and its bundles stay protected; the welcome page remains public.
+The app is deployed as a Cloudflare Worker named `familyplanner`, with Vite's output in `dist/` served as static assets. The build also compiles the existing `functions/` routes into a Worker script, preserving the passcode middleware and GitHub Discussion API. Wrangler runs the Worker before serving assets so both app pages and their bundles stay protected.
 
 The Worker name is set in [`wrangler.jsonc`](./wrangler.jsonc). If your existing Worker uses a different name, change it there before deploying. Manual workflow runs upload a version of the existing `familyplanner` Worker and expose it at the `manual-preview-familyplanner` Version URL.
 
@@ -105,13 +111,13 @@ export const FEATURE_FLAGS = Object.freeze({
 })
 ```
 
-Both switches default to `true`. GitHub Discussion persistence is only active when **both** switches are enabled. If passcode protection is off, the app automatically disables the Discussion API even if persistence is set to `true`; this prevents public, unauthenticated writes using the server-held GitHub token. If persistence is off, the planner runs without GitHub sync. In either local-only mode, changes remain in memory and are lost when the page is reloaded.
+Both switches default to `true`. GitHub Discussion persistence is only active when **both** switches are enabled. If passcode protection is off, the app automatically disables the Discussion API even if persistence is set to `true`; this prevents public, unauthenticated writes using the server-held GitHub token. If persistence is off, the planner runs without GitHub sync. In either local-only mode, planner changes remain in memory and are lost when the page is reloaded. Acoustic Sleep settings remain in browser storage.
 
 The feature switches are code configuration, not a settings screen. Change the booleans and rebuild/redeploy to apply the selected behavior. With both switches off, no passcode or GitHub credentials are needed.
 
-On first load, the app creates a Discussion with the configured title if one does not already exist in the selected category. It stores pending activities, completed activities/counts, and the spinner's selected activity as JSON in the Discussion body. Use a new title (for example, `FamilyPlanner Data`) rather than reusing the old page's Discussion: its separate todo/wait-list format is not migrated.
+On first load, the app creates a Discussion with the configured title if one does not already exist in the selected category. It stores pending activities, completed activities/counts, and the spinner's selected activity as JSON in the Discussion body. Existing FamilyPlanner data remains compatible; keep your current Discussion title to retain it. For a new installation, use a new title (for example, `FamilyHub Data`) rather than reusing a legacy todo/wait-list Discussion, whose format is not migrated.
 
-If the app reports that the configured Discussion has content but no FamilyPlanner JSON block, it found an existing Discussion with that exact title/category but could not recognize its body. To avoid destroying existing content, the app will not replace it automatically. Set `DISCUSSION_TITLE` to a new, unused title, or migrate the Discussion body to the FamilyPlanner JSON format.
+If the app reports that the configured Discussion has content but no FamilyHub JSON block, it found an existing Discussion with that exact title/category but could not recognize its body. To avoid destroying existing content, the app will not replace it automatically. Set `DISCUSSION_TITLE` to a new, unused title, or migrate the Discussion body to the FamilyHub planner JSON format.
 
 Discussion visibility follows the repository's visibility. Use a private repository if the planner data should not be public. The GitHub token, passcode, and session signing key must only be stored as Cloudflare secrets; never put them in Vite environment variables or frontend code. Add a Cloudflare rate-limiting rule for `POST /api/auth/login` to limit passcode guessing.
 
@@ -129,7 +135,7 @@ Use Wrangler to test the full app locally. Unlike `npm run dev`, Wrangler serves
    GITHUB_OWNER="your-github-owner"
    GITHUB_REPO="your-test-repository"
    DISCUSSION_CATEGORY="General"
-   DISCUSSION_TITLE="FamilyPlanner Local Test"
+   DISCUSSION_TITLE="FamilyHub Local Test"
    ```
 
    Choose a passcode of at least 8 characters. Generate a unique session secret locally (for example, with `openssl rand -base64 32`) and replace the example value. `.dev.vars` is gitignored; do not commit or share it.
@@ -140,12 +146,12 @@ Use Wrangler to test the full app locally. Unlike `npm run dev`, Wrangler serves
    npx wrangler dev
    ```
 
-   Open the local URL printed by Wrangler, choose **Log in to the planner**, and enter the passcode.
-4. Open `/planner/`, add or complete an activity, then reload the page to confirm it was saved to the test Discussion. Use **Log out** to return to the public welcome page.
+   Open the local URL printed by Wrangler and log in with the passcode.
+4. Open Family Planner, add or complete an activity, then reload the page to confirm it was saved to the test Discussion. Use the menu to switch to Acoustic Sleep, and **Log out** to return to the login page.
 
 Run `npm run build` again after changing frontend files so Wrangler serves the latest `dist/` output and Worker bundle. Stop Wrangler with Ctrl+C. Do not use a production repository or token for local testing.
 
-The site leaves the welcome page at `/` public and checks a signed, eight-hour, `HttpOnly` session before serving the planner at `/planner/` and its app files. The **Log out** button ends the session and returns to the welcome page. Planner data is loaded before editing is enabled, and load/save errors are shown in the app rather than silently falling back to an old local copy.
+The site checks a signed, eight-hour, `HttpOnly` session before serving the app at `/`, `/planner/`, and `/sleep/` and its app files. The login page uses the shared passcode; there are no individual accounts. The **Log out** button ends the session and returns to the login page. Planner data is loaded before editing is enabled, and load/save errors are shown in the app rather than silently falling back to an old local copy.
 
 ## Automatic Deployment
 
@@ -190,9 +196,11 @@ The Pages Functions are compiled into a Worker script. It gates protected page a
 
 ```text
 planner/
-└── index.html               # Second entry point for /planner/ route (Vite SPA)
+└── index.html               # Direct entry point for /planner/
+sleep/
+└── index.html               # Direct entry point for /sleep/
 src/
-├── App.vue                  # Main three-panel application layout with sync state management
+├── App.vue                  # App shell, navigation, and planner sync state
 ├── main.js                  # Vue app bootstrap and Pinia plugin setup
 ├── assets/
 │   ├── base.css             # Global CSS reset and typography defaults
@@ -204,12 +212,16 @@ src/
 │   ├── TodoListItem.vue       # Pending activity row with delete button and completion count
 │   ├── Spinner.vue            # Weighted random spinner using inverse-count probability
 │   └── CompletedList.vue      # Completed activities panel with move-back action
+├── pages/
+│   ├── PlannerPage.vue        # Family Planner page and sync status
+│   └── SleepPage.vue          # Acoustic Sleep page and playback controls
 ├── stores/
 │   ├── TodoList.js           # Pending activities store (CRUD operations)
 │   ├── SpinList.js           # Selected spinner activity (single selection)
 │   └── CompletedList.js      # Completed activities with aggregate counts
 ├── services/
-│   └── plannerSync.js        # Offline planning, optimistic save, conflict resolution
+│   ├── plannerSync.js        # Offline planning, optimistic save, conflict resolution
+│   └── sleepAudio.js         # Noise generation and wake-time calculation
 
 functions/
 ├── _middleware.js            # Whole-site passcode session gate with security headers
@@ -234,7 +246,7 @@ tests/
 docs/
 └── familyplanner-screenshot.png  # App screenshot for README
 
-vite.config.js                # Vite build config with dual entry points and devtools plugin
+vite.config.js                # Vite build config with app entry points and devtools plugin
 .wrangler/functions/          # Built Worker functions (generated by npm run build)
 
 wrangler.jsonc                # Cloudflare Workers Pages deployment config

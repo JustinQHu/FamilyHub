@@ -38,7 +38,7 @@ const captureConsoleErrors = () => {
 test('loading creates the configured Discussion when it does not exist', async () => {
   const requests = []
   const restoreFetch = useFetchStub(async (_url, options) => {
-    assert.equal(new Headers(options.headers).get('user-agent'), 'FamilyPlanner')
+    assert.equal(new Headers(options.headers).get('user-agent'), 'FamilyHub')
     const request = JSON.parse(options.body)
     requests.push(request)
 

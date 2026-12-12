@@ -8,37 +8,46 @@ const LOGIN_PAGE = `<!doctype html>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
-    <title>FamilyPlanner access</title>
+    <title>Log in | FamilyHub</title>
     <style>
       * { box-sizing: border-box; }
       body {
         display: grid; min-height: 100vh; margin: 0; padding: 1rem;
-        place-items: center; background: #f7f3ea; color: #34443a;
+        place-items: center; color: #29364e;
+        background: radial-gradient(circle at 85% 0%, #dfe6fd, transparent 30rem),
+          radial-gradient(circle at 10% 100%, #dff3f3, transparent 28rem), #f3f6fc;
         font: 16px/1.5 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       }
       main {
-        width: min(100%, 24rem); padding: 2rem; border: 1px solid #eadfd0;
-        border-radius: 20px; background: #fffdf8; box-shadow: 0 12px 28px #5b462f14;
+        width: min(100%, 27rem); padding: clamp(1.75rem, 6vw, 2.5rem); border: 1px solid #dce4f0;
+        border-radius: 22px; background: #fff; box-shadow: 0 18px 48px #22345814;
       }
-      h1 { margin: 0 0 .4rem; font-size: 1.65rem; }
-      p { color: #657166; }
-      label { display: block; margin: 1.25rem 0 .4rem; font-weight: 700; }
+      .brand-mark {
+        display: grid; width: 42px; height: 42px; margin-bottom: 1.5rem; place-items: center;
+        border-radius: 12px; background: linear-gradient(135deg, #85d9d8, #a9a7f5);
+        color: #182440; font-size: 1.2rem; font-weight: 900;
+      }
+      h1 { margin: 0 0 .4rem; color: #17233c; font-size: 1.8rem; letter-spacing: -.04em; line-height: 1.2; }
+      p { color: #5b6980; }
+      label { display: block; margin: 1.5rem 0 .4rem; color: #29364e; font-weight: 700; }
       input, button { width: 100%; min-height: 48px; border-radius: 10px; font: inherit; }
-      input { padding: .7rem .8rem; border: 1px solid #d8cdbc; background: white; }
-      button { margin-top: .8rem; border: 0; background: #5e7d68; color: white; font-weight: 800; cursor: pointer; }
+      input { padding: .7rem .8rem; border: 1px solid #c4d0e1; background: #f5f7fc; color: #17233c; }
+      button { margin-top: .8rem; border: 0; background: #4658cb; color: white; font-weight: 800; cursor: pointer; }
+      button:hover:not(:disabled) { background: #3748b3; }
       button:disabled { cursor: wait; opacity: .7; }
-      #message { min-height: 1.5em; margin-bottom: 0; color: #9a5c46; }
-      :focus-visible { outline: 3px solid #c17a5559; outline-offset: 2px; }
+      #message { min-height: 1.5em; margin-bottom: 0; color: #a23550; }
+      :focus-visible { outline: 3px solid #7485ed; outline-offset: 2px; }
     </style>
   </head>
   <body>
     <main>
-      <h1>FamilyPlanner</h1>
-      <p>Enter the family passcode to continue.</p>
+      <span class="brand-mark" aria-hidden="true">F</span>
+      <h1>Welcome to FamilyHub</h1>
+      <p>Log in with the shared family passcode to access Family Planner and Acoustic Sleep.</p>
       <form id="login-form">
         <label for="passcode">Passcode</label>
         <input id="passcode" name="passcode" type="password" autocomplete="current-password" required autofocus>
-        <button id="submit" type="submit">Continue</button>
+        <button id="submit" type="submit">Log in</button>
         <p id="message" role="status" aria-live="polite"></p>
       </form>
     </main>
@@ -64,7 +73,7 @@ const LOGIN_PAGE = `<!doctype html>
             input.focus();
             return;
           }
-          window.location.replace('/planner/');
+          window.location.reload();
         } catch {
           message.textContent = 'Could not reach the sign-in service. Check your connection and try again.';
         } finally {
@@ -102,7 +111,11 @@ export async function onRequest(context) {
     return Response.redirect(new URL('/planner/', request.url), 308)
   }
 
-  if (pathname === '/' || pathname === '/favicon.svg' || pathname === '/favicon.ico') {
+  if (pathname === '/sleep') {
+    return Response.redirect(new URL('/sleep/', request.url), 308)
+  }
+
+  if (pathname === '/favicon.svg' || pathname === '/favicon.ico') {
     return addSecurityHeaders(await context.next())
   }
 
@@ -124,7 +137,7 @@ export async function onRequest(context) {
     if (pathname.startsWith('/api/')) {
       return jsonResponse({ error: 'Passcode authentication is not configured in Cloudflare Pages.' }, 503)
     }
-    return new Response('FamilyPlanner authentication is not configured in Cloudflare Pages.', {
+    return new Response('FamilyHub authentication is not configured in Cloudflare Pages.', {
       status: 503,
       headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }
     })

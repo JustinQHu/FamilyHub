@@ -68,7 +68,7 @@ export function parseDiscussionState(body) {
   if (!match) {
     if (!body.trim()) return { ...EMPTY_PLANNER_STATE }
     throw new Error(
-      'The configured GitHub Discussion has content but no FamilyPlanner JSON block. It may be an unrelated or legacy Discussion. Set DISCUSSION_TITLE to a new title or add valid FamilyPlanner data; existing content is not overwritten.'
+      'The configured GitHub Discussion has content but no FamilyHub JSON block. It may be an unrelated or legacy Discussion. Set DISCUSSION_TITLE to a new title or add valid FamilyHub data; existing content is not overwritten.'
     )
   }
 
@@ -82,5 +82,5 @@ export function parseDiscussionState(body) {
 }
 
 export function discussionBody(state) {
-  return `FamilyPlanner shared data\n\n\`\`\`json\n${JSON.stringify(state, null, 2)}\n\`\`\``
+  return `FamilyHub shared data\n\n\`\`\`json\n${JSON.stringify(state, null, 2)}\n\`\`\``
 }

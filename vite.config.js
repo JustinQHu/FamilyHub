@@ -19,7 +19,8 @@ export default defineConfig({
     rollupOptions: {
       input: {
         home: fileURLToPath(new URL('./index.html', import.meta.url)),
-        planner: fileURLToPath(new URL('./planner/index.html', import.meta.url))
+        planner: fileURLToPath(new URL('./planner/index.html', import.meta.url)),
+        sleep: fileURLToPath(new URL('./sleep/index.html', import.meta.url))
       }
     }
   }

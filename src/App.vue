@@ -1,283 +1,110 @@
 <script setup>
-import { onMounted } from 'vue'
-import TodoList from './components/TodoList.vue'
-import Spinner from './components/Spinner.vue'
-import CompletedList from './components/CompletedList.vue'
+import { onMounted, onUnmounted, ref } from 'vue'
+import PlannerPage from './pages/PlannerPage.vue'
+import SleepPage from './pages/SleepPage.vue'
 import { usePlannerSync } from './services/plannerSync'
 import { FEATURE_FLAGS } from '../functions/_lib/feature-flags.js'
 
-const {
-  isReady,
-  status,
-  errorMessage,
-  hasConflict,
-  loadPlannerData,
-  saveChanges,
-  reloadLatest,
-  logoutPlanner
-} = usePlannerSync()
-const reloadPage = () => window.location.reload()
+const sync = usePlannerSync()
+const { status, errorMessage, logoutPlanner, loadPlannerData } = sync
+const currentPage = ref(window.location.pathname.startsWith('/sleep') ? 'sleep' : 'planner')
 
-const syncStatusText = {
-  disabled: FEATURE_FLAGS.githubDiscussionPersistenceEnabled
-    ? 'GitHub sync needs passcode protection'
-    : 'GitHub persistence is off',
-  loading: 'Loading shared planner…',
-  pending: 'Changes waiting to sync…',
-  saving: 'Saving to GitHub…',
-  saved: 'Synced with GitHub'
+function updatePage() {
+  currentPage.value = window.location.pathname.startsWith('/sleep') ? 'sleep' : 'planner'
+  document.title = currentPage.value === 'sleep' ? 'Acoustic Sleep | FamilyHub' : 'Family Planner | FamilyHub'
+}
+
+function navigate(event, path) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  if (window.location.pathname !== path) window.history.pushState(null, '', path)
+  updatePage()
 }
 
 onMounted(() => {
+  updatePage()
+  window.addEventListener('popstate', updatePage)
   void loadPlannerData()
 })
+onUnmounted(() => window.removeEventListener('popstate', updatePage))
 </script>
 
 <template>
-  <div class="app-shell">
-    <header class="app-header">
-      <button
-        v-if="isReady && FEATURE_FLAGS.passcodeProtectionEnabled"
-        type="button"
-        class="logout-button"
-        :disabled="status === 'pending' || status === 'saving'"
-        @click="logoutPlanner"
-      >
+  <div class="layout">
+    <aside class="sidebar">
+      <a class="brand" href="/planner/" @click="navigate($event, '/planner/')">
+        <span class="brand-mark" aria-hidden="true">F</span> FamilyHub
+      </a>
+      <p class="nav-label">YOUR SPACE</p>
+      <nav aria-label="Main navigation">
+        <a href="/planner/" :aria-current="currentPage === 'planner' ? 'page' : undefined"
+          @click="navigate($event, '/planner/')">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h3m-3 3h7"/></svg>
+          Family Planner
+        </a>
+        <a href="/sleep/" :aria-current="currentPage === 'sleep' ? 'page' : undefined"
+          @click="navigate($event, '/sleep/')">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/></svg>
+          Acoustic Sleep
+        </a>
+      </nav>
+      <button v-if="FEATURE_FLAGS.passcodeProtectionEnabled" type="button" class="logout"
+        :disabled="status === 'pending' || status === 'saving'" @click="logoutPlanner">
         Log out
       </button>
-      <p class="welcome">Make a little memory today</p>
-      <h1>FamilyPlanner</h1>
-      <div v-if="isReady && FEATURE_FLAGS.passcodeProtectionEnabled" class="header-tools">
-        <span class="sync-status" role="status" aria-live="polite">
-          {{ syncStatusText[status] || 'Planner sync needs attention' }}
-        </span>
-      </div>
-    </header>
-
-    <p v-if="status === 'disabled'" class="local-mode-note">
-      {{ syncStatusText.disabled }}. Planner changes are not saved to GitHub.
-    </p>
-
-    <div v-if="!isReady" class="load-state" role="status" aria-live="polite">
-      <p v-if="status === 'loading'">Loading the shared planner…</p>
-      <template v-else>
-        <p class="error-title">Could not load planner data</p>
-        <p>{{ errorMessage }}</p>
-        <button type="button" class="retry-button" @click="loadPlannerData">
-          Try again
-        </button>
-        <button
-          v-if="errorMessage.includes('session has expired')"
-          type="button"
-          class="retry-button secondary"
-          @click="reloadPage"
-        >
-          Sign in again
-        </button>
-      </template>
+      <p v-if="currentPage === 'sleep' && status === 'error'" class="sidebar-error" role="alert">
+        Planner sync needs attention: {{ errorMessage }}
+      </p>
+    </aside>
+    <div class="content">
+      <PlannerPage v-show="currentPage === 'planner'" :sync="sync" />
+      <SleepPage v-show="currentPage === 'sleep'" />
     </div>
-
-    <template v-else>
-      <div v-if="status === 'error'" class="sync-error" role="alert">
-        <div>
-          <strong>Planner sync failed.</strong>
-          <span>{{ errorMessage }}</span>
-        </div>
-        <div class="sync-actions">
-          <button
-            v-if="!hasConflict"
-            type="button"
-            class="retry-button"
-            @click="saveChanges"
-          >
-            Retry save
-          </button>
-          <button type="button" class="retry-button secondary" @click="reloadLatest">
-            Reload shared data
-          </button>
-        </div>
-      </div>
-
-      <main class="planner-grid">
-        <TodoList />
-        <Spinner />
-        <CompletedList />
-      </main>
-    </template>
   </div>
 </template>
 
 <style scoped>
-.app-shell {
-  min-height: 100vh;
-  padding: 2rem 0 3rem;
-}
-
-.app-header {
-  position: relative;
-  margin-bottom: 1.5rem;
-  text-align: center;
-}
-
-.welcome {
-  margin-bottom: 0.15rem;
-  color: var(--color-primary-hover);
-  font-size: 0.82rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-h1 {
-  color: var(--color-heading);
-  font-size: clamp(2rem, 5vw, 3.25rem);
-  font-weight: 850;
-  letter-spacing: -0.04em;
-}
-
-.header-tools {
+.layout { display: flex; min-height: 100vh; }
+.sidebar {
   display: flex;
-  justify-content: center;
-  margin-top: 0.75rem;
+  flex: 0 0 240px;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 2rem 1.15rem;
+  background: #182440;
 }
-
-.logout-button {
-  position: absolute;
-  top: 0.25rem;
-  right: 0;
-}
-
-.logout-button,
-.retry-button {
-  min-height: 38px;
-  padding: 0.5rem 0.8rem;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  background: var(--color-secondary-soft);
-  color: var(--color-secondary);
-  font-size: 0.85rem;
+.brand { display: flex; align-items: center; gap: .7rem; color: #fff; font-size: 1.25rem; font-weight: 850; letter-spacing: -.03em; text-decoration: none; }
+.brand-mark { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 11px; background: linear-gradient(135deg, #85d9d8, #a9a7f5); color: #182440; font-size: 1.1rem; font-weight: 900; }
+.nav-label { margin: 1.6rem .8rem 0; color: #adbbd1; font-size: .68rem; font-weight: 800; letter-spacing: .12em; }
+nav { display: grid; gap: .4rem; }
+nav a { display: flex; align-items: center; gap: .75rem; min-height: 46px; padding: .7rem .8rem; border-radius: 11px; color: #d2dced; font-size: .92rem; font-weight: 700; text-decoration: none; transition: background .15s, color .15s; }
+nav svg { width: 19px; height: 19px; flex: 0 0 auto; }
+nav a:hover, nav a[aria-current="page"] { color: #fff; background: #344667; }
+nav a[aria-current="page"] { box-shadow: inset 3px 0 #83d6d5; }
+.logout {
+  align-self: flex-start;
+  margin-top: auto;
+  padding: .65rem .9rem;
+  border: 1px solid #53627a;
+  border-radius: 10px;
+  color: #e7eefb;
+  background: transparent;
   font-weight: 800;
   cursor: pointer;
 }
-
-.sync-status {
-  color: var(--color-text-muted);
-  font-size: 0.84rem;
-  font-weight: 700;
-}
-
-.local-mode-note {
-  margin: 0 auto 1rem;
-  color: var(--color-primary-ink);
-  font-size: 0.9rem;
-  text-align: center;
-}
-
-.logout-button:disabled {
-  cursor: wait;
-  opacity: 0.55;
-}
-
-.load-state {
-  display: grid;
-  min-height: 240px;
-  place-content: center;
-  gap: 0.6rem;
-  text-align: center;
-  color: var(--color-text-muted);
-}
-
-.error-title,
-.sync-error strong {
-  color: var(--color-danger);
-  font-weight: 800;
-}
-
-.load-state .retry-button {
-  justify-self: center;
-}
-
-.sync-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1rem;
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--color-danger-border);
-  border-radius: 12px;
-  background: var(--color-danger-soft);
-  color: var(--color-text);
-}
-
-.sync-error div:first-child {
-  display: grid;
-  gap: 0.2rem;
-}
-
-.sync-actions {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 0.5rem;
-}
-
-.retry-button.secondary {
-  border-color: var(--color-border-strong);
-  background: var(--color-surface);
-  color: var(--color-text);
-}
-
-.planner-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(250px, 0.9fr) minmax(0, 1fr);
-  gap: 1rem;
-  align-items: start;
-}
-
-@media (max-width: 900px) {
-  .planner-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .app-shell {
-    max-width: 620px;
-    margin: 0 auto;
-  }
-}
-
-@media (max-width: 520px) {
-  .app-shell {
-    padding-top: 1rem;
-  }
-
-  .app-header {
-    margin-bottom: 1rem;
-    padding-top: 2.5rem;
-  }
-
-  .header-tools {
-    flex-wrap: wrap;
-  }
-
-  .logout-button {
-    top: 0;
-  }
-
-  .sync-error {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .sync-actions {
-    flex-wrap: wrap;
-  }
-
-  h1 {
-    font-size: 1.85rem;
-  }
-
-  .planner-grid {
-    gap: 0.75rem;
-  }
+.logout:hover:not(:disabled) { background: #344667; }
+.logout:disabled { cursor: wait; opacity: .55; }
+.sidebar a:focus-visible, .logout:focus-visible { outline: 3px solid #85d9d8; outline-offset: 3px; }
+.sidebar-error { color: #ffd1d8; font-size: .85rem; overflow-wrap: anywhere; }
+.content { min-width: 0; width: min(100%, 1400px); margin: 0 auto; padding: 0 clamp(1.25rem, 3vw, 2.5rem); }
+@media (max-width: 650px) {
+  .layout { flex-direction: column; }
+  .sidebar { flex: 0 0 auto; display: grid; grid-template-columns: 1fr auto; gap: .75rem; padding: 1rem; }
+  .nav-label { display: none; }
+  nav { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; }
+  nav a { min-height: 42px; }
+  .logout { grid-column: 2; grid-row: 1; margin-top: 0; }
+  .sidebar-error { grid-column: 1 / -1; }
+  .content { padding: 0 1rem; }
 }
 </style>
