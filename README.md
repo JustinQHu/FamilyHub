@@ -67,6 +67,35 @@ It supports **multi-tenant email authentication** with family management and inv
 - SQLite (local dev, single-file database)
 - PostgreSQL (production)
 
+### SPA State Management & Components ✅
+
+The Vue SPA uses **Pinia** for reactive state management with a layered architecture:
+
+**State Stores** (Pinia):
+- **PlannerItemsStore**: Manages planner items with CRUD operations and computed filters (pending, completed)
+- **AppliancesStore**: Manages appliances catalog and user favorites with category grouping
+- **FamilyStore**: Manages family data and member operations
+- **SyncStore**: Global sync status, loading states, and toast notification queue
+
+**API Services Layer**:
+- **api.js**: Centralized HTTP client with error handling, retry logic, and auth flow
+- **plannerItems.js**: API wrapper functions (11 operations: CRUD, search, filter, stats)
+- **appliances.js**: Appliance service functions (7 operations: list, toggle, favorites, search)
+
+**Vue Components**:
+- **Planner**: PlannerItemCreate (form), PlannerItemCard (display), PlannerItemList (filtered list)
+- **Appliances**: AppliancesList (grid), ApplianceCard (individual)
+- **Family**: FamilyMembers (display), InviteForm (email invitations)
+- **Global**: ToastNotifications (app-wide notification system)
+
+**Key Architecture Patterns**:
+- Composition API with `<script setup>` syntax
+- Three-tier error handling: API → Store → Component
+- Global loading state via SyncStore.withLoading()
+- Mobile-responsive design (breakpoint at 650px)
+- Auto-dismiss toast notifications (3-5 seconds)
+
+
 ## 📡 API Endpoints
 
 ### Authentication & Account
@@ -297,27 +326,45 @@ FamilyHub/
 │   └── spa/                         # Vue.js frontend (Single Page App)
 │       ├── pages/
 │       │   ├── HomePage.vue        # Login/registration
-│       │   ├── PlannerPage.vue     # Activity Planner
+│       │   ├── PlannerPageNew.vue  # Activity Planner with CRUD components
 │       │   └── SleepPage.vue       # Sound Space
-│       ├── components/             # Reusable components
-│       │   ├── TodoList.vue
-│       │   ├── TodoListItem.vue
-│       │   ├── Spinner.vue
-│       │   ├── CompletedList.vue
+│       ├── components/
+│       │   ├── planner/            # Planner item components ✅ NEW
+│       │   │   ├── PlannerItemCreate.vue    # Add new item form
+│       │   │   ├── PlannerItemCard.vue      # Display & edit item
+│       │   │   └── PlannerItemList.vue      # List filtered items
+│       │   ├── appliances/         # Appliance management ✅ NEW
+│       │   │   ├── AppliancesList.vue       # Grid with search/filter
+│       │   │   └── ApplianceCard.vue        # Individual appliance
+│       │   ├── family/             # Family management ✅ NEW
+│       │   │   ├── FamilyMembers.vue        # Member list
+│       │   │   └── InviteForm.vue           # Email invitations
+│       │   ├── ToastNotifications.vue       # Global notifications ✅ NEW
+│       │   ├── TodoList.vue        # (Legacy)
+│       │   ├── TodoListItem.vue    # (Legacy)
+│       │   ├── Spinner.vue         # (Legacy)
+│       │   ├── CompletedList.vue   # (Legacy)
 │       │   ├── AccountPanel.vue
 │       │   └── icons/
-│       ├── stores/                 # Pinia stores (TODO list, spinner, completed)
-│       │   ├── TodoList.js
-│       │   ├── SpinList.js
-│       │   └── CompletedList.js
-│       ├── services/               # API services (account, planner, sleep)
+│       ├── stores/                 # Pinia state management
+│       │   ├── PlannerItemsStore.js  # Planner items CRUD ✅ NEW
+│       │   ├── AppliancesStore.js    # Appliances & favorites ✅ NEW
+│       │   ├── FamilyStore.js        # Family operations ✅ NEW
+│       │   ├── SyncStore.js          # Global sync state ✅ NEW
+│       │   ├── TodoList.js           # (Legacy)
+│       │   ├── SpinList.js           # (Legacy)
+│       │   └── CompletedList.js      # (Legacy)
+│       ├── services/               # API client & wrapper functions
+│       │   ├── api.js              # Base HTTP client ✅ NEW
+│       │   ├── plannerItems.js     # Planner API (11 functions) ✅ NEW
+│       │   ├── appliances.js       # Appliance API (7 functions) ✅ NEW
 │       │   ├── account.js
 │       │   ├── plannerSync.js
 │       │   └── sleepAudio.js
 │       ├── assets/                 # Static styles and images
 │       │   ├── main.css
 │       │   └── base.css
-│       ├── App.vue                 # App shell
+│       ├── App.vue                 # App shell (updated with store init) ✅
 │       ├── main.js                 # Vue app bootstrap
 │       ├── index.html              # HTML entry point
 │       ├── vite.config.js          # Vite build configuration
