@@ -227,3 +227,42 @@ def test_switch_family_rejects_non_member(client, family_with_owner, authenticat
         "/api/account/switch-family", json={"familyId": "family-3"}, cookies=authenticated_user["cookies"]
     )
     assert response.status_code == 404
+
+
+def _invitation(db_session, email, family_id="family-inv"):
+    from app.models import FamilyInvitation
+    db_session.add(Family(id=family_id, name="Invite Family"))
+    db_session.flush()
+    inviter = User(id="inviter-1", email="inviter@example.com", name="Inviter")
+    db_session.add(inviter)
+    db_session.flush()
+    invitation = FamilyInvitation(
+        id="inv-1", family_id=family_id, email=email, invited_by_id=inviter.id,
+        expires_at=datetime.utcnow() + timedelta(days=7)
+    )
+    db_session.add(invitation)
+    db_session.commit()
+    return invitation
+
+
+def test_account_lists_pending_invitations_and_join(client, authenticated_user, db_session):
+    """A user sees invitations for their email and can join directly."""
+    _invitation(db_session, "USER@example.com")
+    cookies = authenticated_user["cookies"]
+
+    account = client.get("/api/account", cookies=cookies).json()["account"]
+    assert [i["familyName"] for i in account["invitations"]] == ["Invite Family"]
+
+    assert client.post("/api/account/join-family", json={"invitationId": "inv-1"}, cookies=cookies).status_code == 200
+    account = client.get("/api/account", cookies=cookies).json()["account"]
+    assert account["invitations"] == []
+    assert account["activeFamily"]["id"] == "family-inv"
+
+
+def test_join_family_rejects_invitation_for_other_email(client, authenticated_user, db_session):
+    """An invitation addressed to someone else cannot be accepted."""
+    _invitation(db_session, "someone-else@example.com")
+    response = client.post(
+        "/api/account/join-family", json={"invitationId": "inv-1"}, cookies=authenticated_user["cookies"]
+    )
+    assert response.status_code == 404

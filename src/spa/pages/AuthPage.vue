@@ -100,9 +100,9 @@ const submitProfile = () => run(async () => {
         </template>
         <template v-else>
           <h1 id="auth-heading">Set up your profile</h1>
-          <p>{{ email }} is verified. Tell us your name and choose a password.</p>
+          <p>{{ email }} is verified. Choose how we should address you and set a password.</p>
           <form @submit.prevent="submitProfile">
-            <label for="profile-name">Name</label>
+            <label for="profile-name">Your name</label>
             <input id="profile-name" v-model="name" autocomplete="name" maxlength="100" required>
             <label for="profile-password">Password</label>
             <input id="profile-password" v-model="password" type="password" minlength="8" maxlength="72"

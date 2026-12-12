@@ -51,6 +51,7 @@ const ACTION_ROUTES = {
   logout: () => ['/api/auth/logout', {}],
   'create-family': ({ name }) => ['/api/account/create-family', { name }],
   'switch-family': ({ familyId }) => ['/api/account/switch-family', { familyId }],
+  'join-family': ({ invitationId }) => ['/api/account/join-family', { invitationId }],
   invite: ({ email }) => ['/api/account/invite-member', { email }]
 }
 

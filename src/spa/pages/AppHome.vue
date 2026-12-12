@@ -10,6 +10,7 @@ const props = defineProps({
 defineEmits(['navigate'])
 
 const familyName = ref('')
+const showForm = ref(false)
 const working = ref(false)
 const error = ref('')
 
@@ -55,13 +56,27 @@ function signOut() {
       </a>
     </section>
 
-    <section class="card" aria-labelledby="setup-heading">
-      <h2 id="setup-heading">{{ account.activeFamily ? 'Add another family' : 'Set up your family' }}</h2>
-      <p v-if="!account.activeFamily">Create a family, or open an invitation sent to {{ account.email }}.</p>
-      <form @submit.prevent="createFamily">
-        <label for="family-name">Create a family</label>
-        <input id="family-name" v-model="familyName" maxlength="100" placeholder="Family name" required>
+    <section v-if="account.invitations?.length" class="card invites" aria-labelledby="invites-heading">
+      <h2 id="invites-heading">Pending invitations</h2>
+      <ul>
+        <li v-for="invite in account.invitations" :key="invite.id">
+          <span><strong>{{ invite.familyName }}</strong><small>Invited by {{ invite.invitedBy }}</small></span>
+          <button type="button" :disabled="working || busy" @click="submit('join-family', { invitationId: invite.id })">Join</button>
+        </li>
+      </ul>
+    </section>
+
+    <section v-if="!account.activeFamily" class="card" aria-labelledby="setup-heading">
+      <h2 id="setup-heading">Start with a family</h2>
+      <p v-if="!account.activeFamily">
+        Create a family of your own, or wait for an invitation sent to {{ account.email }} and accept it to join.
+      </p>
+      <button v-if="!showForm" type="button" :disabled="working || busy" @click="showForm = true">Create a family</button>
+      <form v-else @submit.prevent="createFamily">
+        <label for="family-name">Family name</label>
+        <input id="family-name" v-model="familyName" maxlength="100" placeholder="Family name" required autofocus>
         <button type="submit" :disabled="working || busy">Create family</button>
+        <button type="button" class="secondary" @click="showForm = false">Cancel</button>
       </form>
       <button v-if="!account.activeFamily" type="button" class="secondary" :disabled="working || busy" @click="signOut">Sign out</button>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -70,6 +85,10 @@ function signOut() {
 </template>
 
 <style scoped>
+.invites ul { display: grid; gap: .75rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.invites li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.invites li span { display: grid; } .invites small { color: #66758a; }
+.invites li button { width: auto; margin: 0; padding: 0 1.2rem; }
 .app-home { max-width: 900px; margin: 0 auto; padding: 2.5rem 0 4rem; }
 .eyebrow { color: #5263c8; font-size: .75rem; font-weight: 850; letter-spacing: .14em; }
 h1 { margin: .4rem 0; color: #17233c; font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -.045em; }

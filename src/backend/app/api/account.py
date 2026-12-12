@@ -2,6 +2,7 @@
 
 import logging
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from datetime import datetime
 
@@ -60,6 +61,17 @@ async def get_account_info(
                 "role": membership.role
             }
         
+        pending = db.query(FamilyInvitation).filter(
+            func.lower(FamilyInvitation.email) == user.email.lower(),
+            FamilyInvitation.status == "pending",
+            FamilyInvitation.expires_at > datetime.utcnow()
+        ).order_by(FamilyInvitation.created_at.desc()).all()
+        joined = {f["id"] for f in family_list}
+        invitations = [
+            {"id": inv.id, "familyName": inv.family.name, "invitedBy": inv.invited_by.name or inv.invited_by.email}
+            for inv in pending if inv.family_id not in joined
+        ]
+
         return {
             "mode": "accounts",
             "account": {
@@ -68,7 +80,8 @@ async def get_account_info(
                 "userId": user.id,
                 "createdAt": user.created_at.isoformat(),
                 "activeFamily": active_family,
-                "families": family_list
+                "families": family_list,
+                "invitations": invitations
             }
         }
     
@@ -227,6 +240,7 @@ async def invite_member_endpoint(
 async def join_family_endpoint(
     join_data: dict,
     user: User = Depends(get_current_user),
+    session_obj: FamilySession = Depends(get_current_session),
     db: Session = Depends(get_db)
 ):
     """
@@ -255,6 +269,8 @@ async def join_family_endpoint(
                 detail="Invitation not found or has expired"
             )
         
+        session_obj.active_family_id = membership.family_id
+        db.commit()
         logger.info(f"User {user.id} joined family {membership.family_id}")
         
         return {

@@ -93,16 +93,27 @@ def accept_family_invitation(
     invitation_id: str,
     user_id: str
 ) -> FamilyMembership:
-    """Accept a family invitation and add user as member."""
+    """Accept a family invitation addressed to this user's email and add them as member."""
+    user = db.query(User).filter(User.id == user_id).first()
     invitation = db.query(FamilyInvitation).filter(
         FamilyInvitation.id == invitation_id,
         FamilyInvitation.status == "pending",
         FamilyInvitation.expires_at > datetime.utcnow()
     ).first()
-    
-    if not invitation:
+
+    if not user or not invitation or invitation.email.lower() != user.email.lower():
         return None
-    
+
+    existing = db.query(FamilyMembership).filter(
+        FamilyMembership.user_id == user_id,
+        FamilyMembership.family_id == invitation.family_id
+    ).first()
+    if existing:
+        invitation.status = "accepted"
+        invitation.accepted_at = datetime.utcnow()
+        db.commit()
+        return existing
+
     membership = FamilyMembership(
         id=str(uuid.uuid4()),
         user_id=user_id,
