@@ -1,15 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  createNoiseStream, gainToDecibels, makeNoiseSamples, nextWakeTime,
+  createNoiseStream, makeNoiseSamples, nextWakeTime,
   normalizeSoundSettings, sessionEndTime, volumeToGain
 } from '../src/services/sleepAudio.js'
-
-test('volume displays digital gain in decibels, including mute', () => {
-  assert.equal(gainToDecibels(volumeToGain(0)), -Infinity)
-  assert.equal(gainToDecibels(volumeToGain(15)).toFixed(1), '-43.4')
-  assert.equal(gainToDecibels(volumeToGain(100)).toFixed(1), '-10.5')
-})
 
 test('wake time is the next occurrence, including the following day', () => {
   const now = new Date(2026, 11, 11, 22, 30)

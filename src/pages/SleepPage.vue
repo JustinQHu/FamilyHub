@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import {
-  createNoiseStream, gainToDecibels, normalizeSoundSettings, sessionEndTime, volumeToGain
+  createNoiseStream, normalizeSoundSettings, sessionEndTime, volumeToGain
 } from '../services/sleepAudio.js'
 
 const storageKey = 'familyplanner-acoustic-sleep-v1'
@@ -16,9 +16,6 @@ const playing = ref(false)
 const starting = ref(false)
 const paused = ref(false)
 const volumeGain = computed(() => volumeToGain(settings.volume))
-const volumeDecibels = computed(() => volumeGain.value === 0
-  ? 'Muted (−∞ dB)'
-  : `${gainToDecibels(volumeGain.value).toFixed(1)} dB`)
 let audio
 let context
 let source
@@ -287,12 +284,22 @@ onUnmounted(() => {
             <label class="choice"><input v-model="settings.noise" type="radio" name="noise" value="brown"> <span><strong>Brown noise</strong><small>Deep and gentle</small></span></label>
           </fieldset>
           <label class="volume">
-            <span>Volume <span class="volume-value" aria-hidden="true">{{ volumeDecibels }}</span></span>
+            <span>App volume <span class="volume-value" aria-hidden="true">{{ settings.volume }}%</span></span>
             <input v-model.number="settings.volume" type="range" min="0" max="100" step="1" :disabled="starting"
-              :aria-valuetext="`${settings.volume} percent, ${volumeDecibels} digital gain`"
+              :aria-valuetext="`${settings.volume} percent`"
               aria-describedby="volume-help" @input="updateVolume" @change="playing && saveSettings()">
           </label>
-          <p id="volume-help" class="volume-help">Digital gain relative to the generated sound, not measured speaker loudness.</p>
+          <p id="volume-help" class="volume-help">App volume is not a measured sound level.</p>
+          <div class="volume-help">
+            <p><strong>Listening guide</strong> &mdash; start low and use the quietest comfortable setting.</p>
+            <ul>
+              <li><strong>Sleep and naps:</strong> around 30 dBA or less for a quiet room.</li>
+              <li><strong>Focus:</strong> around 35 dBA or less for a quiet background.</li>
+              <li><strong>Meditation and relaxation:</strong> keep it soft; 30&ndash;35 dBA is a quiet-room reference.</li>
+            </ul>
+            <p>These are approximate room-noise references, not proven ideal sound levels. Don’t raise the volume to reach them. See the <a href="https://www.who.int/publications/i/item/a68672" target="_blank" rel="noopener noreferrer">WHO noise guidelines</a>.</p>
+            <p>dBA is the sound level at your listening position, including background noise. This app cannot measure it: the slider is not a dB meter. Use a sound level meter; phone meter apps are estimates and cannot accurately measure headphones.</p>
+          </div>
         </section>
         <div class="actions">
           <button type="submit" class="secondary" :disabled="playing || starting">Save settings</button>
@@ -332,6 +339,8 @@ small { color: var(--color-text-muted); }
 .volume { display: grid; gap: .4rem; margin-top: 1.5rem; font-weight: 700; }
 .volume-value { float: right; color: var(--color-primary-ink); font-weight: 700; }
 .volume-help { color: var(--color-text-muted); font-size: .82rem; }
+.volume-help p { margin-top: .5rem; }
+.volume-help ul { margin: .4rem 0; padding-left: 1.25rem; }
 input[type="range"] { width: 100%; }
 input { accent-color: var(--color-primary); }
 .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 2rem; }

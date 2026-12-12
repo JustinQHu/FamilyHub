@@ -2,10 +2,6 @@ export function volumeToGain(volume) {
   return (volume / 100) ** 2 * 0.3
 }
 
-export function gainToDecibels(gain) {
-  return 20 * Math.log10(gain)
-}
-
 export function nextWakeTime(wakeTime, now = new Date()) {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(wakeTime)) {
     throw new Error('Enter a valid wake time.')

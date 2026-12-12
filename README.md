@@ -33,7 +33,7 @@ Sound can continue while switching between pages in FamilyHub or locking the scr
 
 On Safari, this audio stream may be silent or interrupted; WebKit has an [open issue with this playback path](https://bugs.webkit.org/show_bug.cgi?id=173863). Lock-screen playback has not been verified on an iPhone.
 
-Settings are stored in the browser's local storage, not shared through GitHub or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them. The dB readout is digital gain relative to the generated sound, not a measurement of speaker loudness.
+Settings are stored in the browser's local storage, not shared through GitHub or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them. The volume slider controls app volume, not measured sound level. The listening guide provides approximate room-noise references; use a sound level meter at the listening position rather than treating the slider as a dB meter.
 
 ## Tech Stack
 
