@@ -119,7 +119,7 @@ Sound can continue while switching between pages in FamilyHub, locking the scree
 - **Frontend**: Node.js 18+ and npm
 - **Database**: SQLite (included with Python) or PostgreSQL
 
-### Quick Setup (Recommended)
+### Quick Local Setup (Recommended)
 
 For the fastest local setup with SQLite:
 
@@ -129,7 +129,7 @@ cd src/backend
 bash setup-local.sh
 
 # This automatically:
-# - Creates .env file
+# - Creates .env file from .env.example
 # - Creates virtual environment
 # - Installs dependencies
 # - Initializes SQLite database (familyhub.db)
@@ -153,15 +153,110 @@ npm run dev
 
 ✅ Frontend running at: http://localhost:5173
 
-**→ See [LOCAL_DEVELOPMENT.md](./LOCAL_DEVELOPMENT.md) for detailed setup and troubleshooting**
+### Local Development Guide
+
+#### Frontend-Backend Communication
+
+The frontend and backend run on different ports during local development:
+
+- **Frontend** (Vite dev server): http://localhost:5173 or 5174
+- **Backend** (FastAPI): http://localhost:8000
+
+This is configured in:
+
+1. **Frontend**: `src/spa/.env.local`
+   ```env
+   VITE_API_URL=http://localhost:8000
+   ```
+
+2. **Backend**: `src/backend/app/config.py`
+   ```python
+   CORS_ORIGINS = [
+       "http://localhost:5173",
+       "http://localhost:5174",  # For port conflicts
+       "http://localhost:8000",
+   ]
+   ```
+
+#### Database
+
+**Type**: SQLite (file-based)  
+**Location**: `src/backend/familyhub.db`  
+**Setup**: Automatic (created by setup script)  
+**Tables**: 8 tables for multi-tenant architecture
+
+**Reset Database**:
+```bash
+cd src/backend
+
+# Option 1: Delete the database file (recreates on server start)
+rm familyhub.db
+
+# Option 2: Reinitialize database
+source venv/bin/activate
+python -c "from app.database import init_db; from app import models; init_db()"
+
+# Option 3: Inspect with sqlite3
+sqlite3 familyhub.db ".tables"
+```
+
+#### Troubleshooting Local Development
+
+**Port already in use**:
+```bash
+# Frontend will automatically try next port (5174, 5175, etc.)
+# Backend on custom port:
+uvicorn app.main:app --reload --port 8001
+# Then update frontend .env.local: VITE_API_URL=http://localhost:8001
+```
+
+**Frontend can't connect to backend**:
+- Check backend is running: `curl http://localhost:8000/api/health`
+- Verify CORS origins include frontend URL
+- Check frontend `.env.local` has correct `VITE_API_URL`
+
+**Virtual environment issues** ("bad interpreter" error):
+```bash
+cd src/backend
+bash setup-local.sh  # Automatically detects and fixes broken venv
+# Or manually:
+rm -rf venv
+python -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+**Database is locked**:
+- Close other terminal windows accessing the database
+- Delete `familyhub.db` and reinitialize
+
+#### Useful Local Development Commands
+
+```bash
+# Backend
+cd src/backend
+source venv/bin/activate
+pip install -r requirements.txt
+pytest                    # Run tests
+pytest -v                # Verbose output
+
+# Frontend
+cd src/spa
+npm install
+npm run dev             # Dev server with hot reload
+npm run build           # Production build
+npm run preview         # Preview production build
+
+# Database
+sqlite3 familyhub.db ".tables"              # List tables
+sqlite3 familyhub.db ".schema users"        # View schema
+```
 
 ---
 
-### Manual Setup
+### Manual Backend Setup
 
-If you prefer to set up manually:
-
-#### Setup Backend
+If you prefer to set up manually without the script:
 
 1. Navigate to backend directory:
 ```bash
@@ -187,16 +282,15 @@ cp .env.example .env
 5. Initialize database and start server:
 ```bash
 # Create tables
-python -c "from app.database import init_db; init_db()"
+python -c "from app.database import init_db; from app import models; init_db()"
 
 # Start development server (auto-reload enabled)
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-✅ Backend running at: http://localhost:8000
-✅ API Docs: http://localhost:8000/docs
+---
 
-#### Setup Frontend
+### Manual Frontend Setup
 
 1. Navigate to SPA directory:
 ```bash
@@ -213,13 +307,7 @@ npm install
 npm run dev
 ```
 
-✅ Frontend running at: http://localhost:5173
-
-### Access Application
-
-- **Frontend (dev)**: http://localhost:5173
-- **API**: http://localhost:8000
-- **API Documentation**: http://localhost:8000/docs
+---
 
 ### Quick Setup from Root
 
@@ -711,6 +799,334 @@ alembic revision --autogenerate -m "describe your change"
 # Apply the migration
 alembic upgrade head
 ```
+
+## 🚀 Production Deployment
+
+### Overview
+
+For production, we use a **frontend-backend separation** approach:
+- **Frontend**: Served from Cloudflare Pages (free global CDN)
+- **Backend**: Vultr VPS ($6/month) with PostgreSQL and Nginx
+- **Total Cost**: ~$7/month
+
+### Technology Stack
+
+| Component | Service | Cost | Details |
+|-----------|---------|------|---------|
+| **Frontend (SPA)** | Cloudflare Pages | Free | Vue.js built app, automatic deployments from git |
+| **Backend API** | Vultr VPS (CX21) | $6/month | FastAPI + Nginx + PostgreSQL |
+| **Domain** | Namecheap/Cloudflare | ~$1/month | Custom domain with DNS |
+| **SSL/TLS** | Cloudflare (Free) + Let's Encrypt | Free | Auto-renewing certificates |
+| **VPN** | Tailscale (Optional) | Free/Paid | Secure VPS access, optional add-on |
+
+### Vultr VPS Recommendation
+
+**Recommended Plan**: CX21 or CX22
+- **CPU**: 2 cores
+- **RAM**: 4GB (CX21) or 8GB (CX22)
+- **SSD**: 60GB (CX21) or 120GB (CX22)
+- **Cost**: $6/month (CX21) or $12/month (CX22)
+
+**Why CX21/CX22**:
+- Enough resources for FastAPI + PostgreSQL + Nginx
+- Room for future growth (mobile apps, webhooks, background jobs)
+- Simple vertical scaling to CX31 if needed
+- Good price-to-performance ratio
+
+**Location**: Frankfurt or Singapore (closest to your users)
+
+### Deployment Architecture
+
+```
+                              Internet
+                                 |
+        ┌────────────────────────┼────────────────────────┐
+        |                        |                        |
+    Cloudflare Pages       Cloudflare Nameserver      Let's Encrypt
+   (Frontend SPA)          (DNS Resolution)           (SSL Certificates)
+        |                        |                        |
+        └────────────────────────┼────────────────────────┘
+                                 |
+                          Vultr VPS (CX21)
+                                 |
+        ┌────────────────────────┼────────────────────────┐
+        |                        |                        |
+      Nginx              FastAPI Backend            PostgreSQL DB
+   (Reverse Proxy)      (Python + SQLAlchemy)       (Production DB)
+   - Certs (LE)         - API endpoints              - User data
+   - Static redirect    - Auth (JWT/Cookie)         - Families
+   - Rate limit         - Business logic             - Planner data
+                        - CORS config
+```
+
+### Frontend Deployment (Cloudflare Pages)
+
+**Prerequisites**:
+- GitHub repository connected to Cloudflare
+- Repository contains `src/spa/` folder
+
+**Steps**:
+
+1. **Connect Repository**
+   - Go to [Cloudflare Pages](https://pages.cloudflare.com)
+   - Click "Create a project"
+   - Select your GitHub repository
+   - Authorize Cloudflare to access your repo
+
+2. **Configure Build Settings**
+   - **Framework**: Vue.js
+   - **Build command**: `npm run build`
+   - **Build output directory**: `src/spa/dist`
+   - **Environment variables**: (optional)
+     ```
+     VITE_API_URL=https://api.yourdomain.com
+     ```
+
+3. **Custom Domain**
+   - Add custom domain in Pages settings
+   - Update DNS nameservers to Cloudflare
+   - SSL/TLS automatically provisioned
+
+4. **Automatic Deployments**
+   - Every push to main/specified branch auto-deploys
+   - Preview deployments for pull requests
+   - Easy rollback to previous deployments
+
+**Alternative**: Manual deployment using `wrangler` CLI
+```bash
+npm install -g wrangler
+wrangler pages deploy src/spa/dist
+```
+
+### Backend Deployment (Vultr VPS)
+
+**Prerequisites**:
+- Vultr account with VPS provisioned
+- SSH access to VPS
+- Domain pointing to VPS IP via Cloudflare DNS
+
+**Step 1: Initial VPS Setup**
+
+```bash
+# SSH into VPS
+ssh root@<VPS_IP>
+
+# Update system packages
+apt update && apt upgrade -y
+
+# Install required packages
+apt install -y python3.11 python3.11-venv python3-pip \
+              postgresql postgresql-contrib \
+              nginx curl wget git supervisor
+
+# Create app user
+useradd -m -s /bin/bash familyhub
+su - familyhub
+```
+
+**Step 2: Clone Repository**
+
+```bash
+# As familyhub user
+cd /home/familyhub
+git clone https://github.com/JustinQHu/FamilyHub.git
+cd FamilyHub/src/backend
+```
+
+**Step 3: Setup Python Environment**
+
+```bash
+# Create virtual environment
+python3.11 -m venv venv
+source venv/bin/activate
+
+# Install dependencies
+pip install -r requirements.txt
+```
+
+**Step 4: Configure PostgreSQL**
+
+```bash
+# As root, switch to postgres user
+sudo -u postgres psql
+
+# Create database and user
+CREATE DATABASE familyhub;
+CREATE USER familyhub_user WITH PASSWORD 'strong_password_here';
+ALTER ROLE familyhub_user SET client_encoding TO 'utf8';
+ALTER ROLE familyhub_user SET default_transaction_isolation TO 'read committed';
+ALTER ROLE familyhub_user SET default_transaction_deferrable TO on;
+ALTER ROLE familyhub_user SET timezone TO 'UTC';
+GRANT ALL PRIVILEGES ON DATABASE familyhub TO familyhub_user;
+\q
+```
+
+**Step 5: Configure Application**
+
+```bash
+# As familyhub user, create .env
+cd /home/familyhub/FamilyHub/src/backend
+cp .env.example .env
+
+# Edit .env with production values:
+# DATABASE_URL=postgresql://familyhub_user:password@localhost:5432/familyhub
+# ENVIRONMENT=production
+# SECRET_KEY=<generate-secure-key>
+# CORS_ORIGINS=["https://yourdomain.com"]
+
+# Initialize database
+source venv/bin/activate
+python -c "from app.database import init_db; from app import models; init_db()"
+```
+
+**Step 6: Create Systemd Service**
+
+```bash
+# As root, create service file
+sudo nano /etc/systemd/system/familyhub.service
+
+# Paste the following:
+[Unit]
+Description=FamilyHub FastAPI Application
+After=network.target postgresql.service
+
+[Service]
+Type=notify
+User=familyhub
+WorkingDirectory=/home/familyhub/FamilyHub/src/backend
+Environment="PATH=/home/familyhub/FamilyHub/src/backend/venv/bin"
+ExecStart=/home/familyhub/FamilyHub/src/backend/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+
+# Enable and start service
+sudo systemctl daemon-reload
+sudo systemctl enable familyhub
+sudo systemctl start familyhub
+sudo systemctl status familyhub
+```
+
+**Step 7: Configure Nginx Reverse Proxy**
+
+```bash
+# As root, create Nginx config
+sudo nano /etc/nginx/sites-available/familyhub
+
+# Paste the following:
+server {
+    listen 80;
+    server_name api.yourdomain.com;
+
+    # Redirect to HTTPS
+    return 301 https://$server_name$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name api.yourdomain.com;
+
+    # SSL certificates (use Certbot with Let's Encrypt)
+    ssl_certificate /etc/letsencrypt/live/api.yourdomain.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/api.yourdomain.com/privkey.pem;
+
+    # Security headers
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+
+    # Reverse proxy to FastAPI
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+
+# Enable the site
+sudo ln -s /etc/nginx/sites-available/familyhub /etc/nginx/sites-enabled/
+sudo nginx -t
+sudo systemctl restart nginx
+```
+
+**Step 8: Setup SSL with Let's Encrypt**
+
+```bash
+# Install Certbot
+sudo apt install -y certbot python3-certbot-nginx
+
+# Get SSL certificate
+sudo certbot certonly --standalone -d api.yourdomain.com
+
+# Auto-renew (cron job, usually installed automatically)
+sudo systemctl enable certbot.timer
+```
+
+**Step 9: Configure Cloudflare DNS**
+
+1. Go to Cloudflare Dashboard
+2. Add DNS record:
+   - **Type**: A
+   - **Name**: api
+   - **IPv4 address**: <VPS_IP>
+   - **Proxy status**: DNS only (or Proxied for Cloudflare protection)
+
+### Monitoring & Maintenance
+
+**Check Application Status**:
+```bash
+# View service logs
+sudo journalctl -u familyhub -f
+
+# Check Nginx status
+sudo systemctl status nginx
+
+# Monitor resources
+top
+df -h
+```
+
+**Update Application**:
+```bash
+cd /home/familyhub/FamilyHub
+git pull origin main
+cd src/backend
+
+# Activate venv and install updates
+source venv/bin/activate
+pip install -r requirements.txt
+
+# Restart service
+sudo systemctl restart familyhub
+```
+
+**Database Backups**:
+```bash
+# Backup PostgreSQL
+pg_dump -U familyhub_user familyhub > familyhub_$(date +%Y%m%d).sql
+
+# Store backup securely (e.g., upload to S3)
+```
+
+### Optional: VPN Access to VPS
+
+For secure admin access, set up Tailscale:
+
+```bash
+# On VPS
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up
+
+# On your local machine
+# Install Tailscale and authenticate
+# Access VPS at its Tailscale IP
+```
+
+---
 
 ## 📊 Backend Implementation Status
 
