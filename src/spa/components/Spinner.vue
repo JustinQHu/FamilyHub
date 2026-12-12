@@ -43,14 +43,15 @@ const spin = () => {
   }, 70)
 }
 
-const completeSelected = () => {
+const completeSelected = async () => {
   if (!spinListStore.selectedItem) return
 
-  completedListStore.completeItem(spinListStore.selectedItem.name)
-  const completedCount = completedListStore.getCount(spinListStore.selectedItem.name)
-  todoListStore.setItemCount(spinListStore.selectedItem.name, completedCount)
-  todoListStore.deleteItemByName(spinListStore.selectedItem.name)
-  spinListStore.clearSelection()
+  try {
+    await completedListStore.completeItem(spinListStore.selectedItem)
+    spinListStore.clearSelection()
+  } catch {
+    // The sync banner shows the error; the selection stays so it can be retried.
+  }
 }
 </script>
 
@@ -113,7 +114,7 @@ const completeSelected = () => {
 
 <style scoped>
 .panel {
-  height: clamp(520px, calc(100vh - 170px), 720px);
+  min-height: clamp(520px, calc(100vh - 170px), 720px);
   padding: 1.25rem;
   border: 1px solid var(--color-border);
   border-radius: 20px;
@@ -121,7 +122,6 @@ const completeSelected = () => {
     linear-gradient(90deg, var(--color-sun), var(--color-secondary)) top / 100% 5px no-repeat,
     var(--color-surface);
   box-shadow: var(--shadow-panel);
-  overflow: hidden;
 }
 
 .panel-heading {

@@ -61,6 +61,7 @@ class FamilyResponse(BaseModel):
 class PlannerState(BaseModel):
     pendingItems: List[dict] = []
     completedItems: List[dict] = []
+    selectedItem: Optional[str] = None
     expectedUpdatedAt: Optional[str] = None
     updatedAt: Optional[str] = None
 

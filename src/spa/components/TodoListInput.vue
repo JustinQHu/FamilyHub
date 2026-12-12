@@ -5,7 +5,7 @@ import { useTodoListStore } from '@/stores/TodoList'
 const todoListStore = useTodoListStore()
 const newItem = ref('')
 
-const handleAdd = () => {
+const handleAdd = async () => {
     const trimmedItem = newItem.value.trim()
     if (trimmedItem !== '') {
         // Check for duplicates before adding
@@ -15,8 +15,12 @@ const handleAdd = () => {
         }   
 
         // Add new item to the Todo List
-        todoListStore.addItem(trimmedItem)
-        newItem.value = ''  //clear input after adding
+        try {
+            await todoListStore.addItem(trimmedItem)
+            newItem.value = ''  //clear input after adding
+        } catch {
+            // The sync banner shows the error; keep the text so it can be retried.
+        }
     }
 }
 

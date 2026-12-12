@@ -1,41 +1,62 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import PlannerPageNew from './pages/PlannerPageNew.vue'
+import PlannerPage from './pages/PlannerPage.vue'
 import SleepPage from './pages/SleepPage.vue'
-import HomePage from './pages/HomePage.vue'
+import LandingPage from './pages/LandingPage.vue'
+import AuthPage from './pages/AuthPage.vue'
+import AppHome from './pages/AppHome.vue'
 import AccountPanel from './components/AccountPanel.vue'
 import ToastNotifications from './components/ToastNotifications.vue'
 import { accountAction, getAccount } from './services/account.js'
 import { usePlannerSync } from './services/plannerSync'
 import { useFamilyStore } from './stores/FamilyStore'
-import { usePlannerItemsStore } from './stores/PlannerItemsStore'
-import { useAppliancesStore } from './stores/AppliancesStore'
 import { useSyncStore } from './stores/SyncStore'
 
-// Initialize stores
 const familyStore = useFamilyStore()
-const plannerItemsStore = usePlannerItemsStore()
-const appliancesStore = useAppliancesStore()
 const syncStore = useSyncStore()
 
 const mode = ref('loading')
 const account = ref(null)
 const accountError = ref('')
-const sync = usePlannerSync({ familyId: () => mode.value === 'accounts' ? account.value?.activeFamily?.id : null })
+const sync = usePlannerSync()
 const { status, errorMessage, logoutPlanner, loadPlannerData } = sync
-const currentPage = ref(window.location.pathname.startsWith('/sleep') ? 'sleep' : 'planner')
-const appReady = computed(() => mode.value === 'legacy' || (mode.value === 'accounts' && account.value?.activeFamily))
-const showHome = computed(() => mode.value === 'accounts' && (
-  !account.value?.activeFamily || currentPage.value === 'home'
-))
+const currentPage = ref('landing') // landing | login | register | app | planner | sleep
+const hasFamily = computed(() => mode.value === 'legacy' || Boolean(account.value?.activeFamily))
+const showShell = computed(() => ['app', 'planner', 'sleep'].includes(currentPage.value) && hasFamily.value)
 const busy = computed(() => status.value === 'pending' || status.value === 'saving')
 
+const titles = {
+  landing: 'FamilyHub | Make room for what matters',
+  login: 'Log in | FamilyHub',
+  register: 'Create account | FamilyHub',
+  app: 'Home | FamilyHub',
+  planner: 'Activity Planner | FamilyHub',
+  sleep: 'Sound Space | FamilyHub'
+}
+
+function pageForPath(path) {
+  if (path.startsWith('/sleep')) return 'sleep'
+  if (path.startsWith('/planner')) return 'planner'
+  if (path.startsWith('/login')) return 'login'
+  if (path.startsWith('/register')) return 'register'
+  if (path.startsWith('/app')) return 'app'
+  return mode.value === 'legacy' ? 'planner' : 'landing'
+}
+
 function updatePage() {
-  currentPage.value = mode.value === 'accounts' && window.location.pathname === '/'
-    ? 'home'
-    : window.location.pathname.startsWith('/sleep') ? 'sleep' : 'planner'
-  document.title = showHome.value ? 'FamilyHub | Make room for what matters'
-    : currentPage.value === 'sleep' ? 'Sound Space | FamilyHub' : 'Activity Planner | FamilyHub'
+  let page = pageForPath(window.location.pathname)
+  let target = null
+  if (mode.value === 'accounts') {
+    if (!account.value && ['app', 'planner', 'sleep'].includes(page)) target = '/login'
+    else if (account.value && ['login', 'register'].includes(page)) target = '/app'
+    else if (account.value && !hasFamily.value && ['planner', 'sleep'].includes(page)) target = '/app'
+  }
+  if (target) {
+    window.history.replaceState(null, '', target)
+    page = pageForPath(target)
+  }
+  currentPage.value = page
+  document.title = titles[page]
 }
 
 function navigate(event, path) {
@@ -58,15 +79,7 @@ async function logout() {
 
 async function initializeStores() {
   try {
-    // Load family information
     await familyStore.loadFamily()
-    
-    // Load planner items for the active family
-    if (familyStore.currentFamily) {
-      await plannerItemsStore.loadItems()
-      await appliancesStore.loadAppliances()
-      await appliancesStore.loadFavorites()
-    }
   } catch (err) {
     syncStore.setError(err)
   }
@@ -79,9 +92,7 @@ onMounted(async () => {
     mode.value = result.mode
     account.value = result.account ?? null
     updatePage()
-    
-    // Initialize stores after account is loaded
-    if (appReady.value) {
+    if (hasFamily.value) {
       await initializeStores()
       void loadPlannerData()
     }
@@ -96,11 +107,13 @@ onUnmounted(() => window.removeEventListener('popstate', updatePage))
 <template>
   <p v-if="mode === 'loading'" class="startup" role="status">Loading FamilyHub…</p>
   <p v-else-if="mode === 'error'" class="startup" role="alert">{{ accountError }}</p>
-  <HomePage v-if="mode === 'accounts'" v-show="showHome" :account="account"
+  <LandingPage v-else-if="currentPage === 'landing'" :account="account" />
+  <AuthPage v-else-if="currentPage === 'login' || currentPage === 'register'" :key="currentPage" :mode="currentPage" />
+  <AppHome v-else-if="currentPage === 'app' && !hasFamily" class="solo" :account="account"
     :busy="busy" :unsynced="status === 'error'" />
-  <div v-if="appReady" v-show="!showHome" class="layout">
+  <div v-if="showShell" class="layout">
     <aside class="sidebar">
-      <a class="brand" :href="mode === 'accounts' ? '/' : '/planner/'" @click="navigate($event, mode === 'accounts' ? '/' : '/planner/')">
+      <a class="brand" :href="mode === 'accounts' ? '/app' : '/planner/'" @click="navigate($event, mode === 'accounts' ? '/app' : '/planner/')">
         <span class="brand-mark" aria-hidden="true">F</span> FamilyHub
       </a>
       <p class="nav-label">YOUR SPACE</p>
@@ -127,7 +140,9 @@ onUnmounted(() => window.removeEventListener('popstate', updatePage))
       </p>
     </aside>
     <div class="content">
-      <PlannerPageNew v-show="currentPage === 'planner'" :sync="sync" />
+      <AppHome v-if="currentPage === 'app' && mode === 'accounts'" :account="account"
+        :busy="busy" :unsynced="status === 'error'" @navigate="navigate" />
+      <PlannerPage v-show="currentPage === 'planner'" :sync="sync" />
       <SleepPage v-show="currentPage === 'sleep'" />
     </div>
   </div>
@@ -137,6 +152,7 @@ onUnmounted(() => window.removeEventListener('popstate', updatePage))
 </template>
 
 <style scoped>
+.solo { padding-left: 1.25rem; padding-right: 1.25rem; }
 .startup { margin: 3rem auto; max-width: 32rem; padding: 1rem; color: #29364e; }
 .layout { display: flex; min-height: 100vh; }
 .sidebar {

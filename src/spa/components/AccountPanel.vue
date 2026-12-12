@@ -52,7 +52,7 @@ async function invite() {
     <select id="active-family" :value="account.activeFamily.id" :disabled="working || busy" @change="switchFamily">
       <option v-for="family in account.families" :key="family.id" :value="family.id">{{ family.name }}</option>
     </select>
-    <a href="/">Create another family</a>
+    <a href="/app">Create another family</a>
     <form v-if="account.activeFamily.role === 'owner'" @submit.prevent="invite">
       <label for="invite-email">INVITE BY EMAIL</label>
       <input id="invite-email" v-model="email" type="email" maxlength="254" autocomplete="email" placeholder="name@example.com" required>

@@ -5,8 +5,12 @@ import { useTodoListStore } from '@/stores/TodoList'
 const completedListStore = useCompletedListStore()
 const todoListStore = useTodoListStore()
 
-const moveBack = (item) => {
-  todoListStore.addItem(item.name, item.count)
+const moveBack = async (item) => {
+  try {
+    await todoListStore.moveBack(item)
+  } catch {
+    // The sync banner shows the error.
+  }
 }
 </script>
 
@@ -32,9 +36,9 @@ const moveBack = (item) => {
         <button
           type="button"
           class="move-back-button"
-          :disabled="todoListStore.hasItem(item.name)"
+          :disabled="todoListStore.hasItem(item.id)"
           @click="moveBack(item)">
-          {{ todoListStore.hasItem(item.name) ? 'Already pending' : 'Move back' }}
+          {{ todoListStore.hasItem(item.id) ? 'Already pending' : 'Move back' }}
         </button>
       </div>
     </div>

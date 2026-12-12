@@ -58,9 +58,9 @@ It supports **multi-tenant email authentication** with family management and inv
 
 ## 📖 Using FamilyHub
 
-### Home Page & Authentication
+### Landing & Authentication
 
-**Register**: enter your email → enter the emailed code → set your name and password. **Log in**: email and password. Then create a family or join an invited one.
+The public landing page (`/`) introduces FamilyHub (About, Team, Pricing) and links to Log in and Register. The auth pages own all sign-in logic: **Register** (`/register`): email → emailed code → name and password. **Log in** (`/login`): email and password. Success opens App Home (`/app`), where you create a family or open a tool. Signed-out visits to protected pages redirect to `/login`; signed-in visits to `/login` or `/register` redirect to `/app`.
 
 ### Family Management
 
@@ -74,7 +74,9 @@ It supports **multi-tenant email authentication** with family management and inv
 
 | Page | URL | Purpose |
 | --- | --- | --- |
-| Home / Login | `/` | Registration, sign-in, and family selection |
+| Landing | `/` | Public intro (About, Team, Pricing) with Log in / Register entry points |
+| Log in / Register | `/login`, `/register` | Authentication pages |
+| App Home | `/app` | Family setup and entry cards for the tools |
 | Activity Planner | `/planner/` | Manage, choose, and track family activities. Protected by email login. |
 | Sound Space | `/sleep/` | Play background noise for focus, relaxation, or sleep. Protected by email login. |
 
@@ -204,10 +206,10 @@ FamilyHub/
 │   │   └── setup-local.sh, setup.sh
 │   │
 │   └── spa/                        # Vue SPA
-│       ├── pages/                  # HomePage (login/register), PlannerPageNew, SleepPage
+│       ├── pages/                  # LandingPage, AuthPage, AppHome, PlannerPage, SleepPage
 │       ├── components/             # planner/, appliances/, family/, ToastNotifications, AccountPanel
 │       ├── stores/                 # Pinia: PlannerItems, Appliances, Family, Sync
-│       ├── services/               # api.js, account.js, plannerItems.js, appliances.js, sleepAudio.js
+│       ├── services/               # api.js, account.js, plannerItems.js, plannerSync.js, plannerStatus.js, sleepAudio.js
 │       ├── App.vue, main.js, vite.config.js   # vite.config.js holds the /api dev proxy
 │       └── package.json
 │

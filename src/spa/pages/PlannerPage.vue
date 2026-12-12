@@ -8,20 +8,10 @@ const {
   isReady,
   status,
   errorMessage,
-  hasConflict,
   loadPlannerData,
-  saveChanges,
   reloadLatest
 } = props.sync
 const reloadPage = () => window.location.reload()
-
-const syncStatusText = {
-  loading: 'Loading shared planner…',
-  pending: 'Changes waiting to sync…',
-  saving: 'Saving shared planner…',
-  saved: 'Planner synced'
-}
-
 </script>
 
 <template>
@@ -29,11 +19,6 @@ const syncStatusText = {
     <header class="app-header">
       <p class="welcome">Make a little memory today</p>
       <h1>Activity Planner</h1>
-      <div v-if="isReady" class="header-tools">
-        <span class="sync-status" role="status" aria-live="polite">
-          {{ syncStatusText[status] || 'Planner sync needs attention' }}
-        </span>
-      </div>
     </header>
 
     <div v-if="!isReady" class="load-state" role="status" aria-live="polite">
@@ -62,14 +47,6 @@ const syncStatusText = {
           <span>{{ errorMessage }}</span>
         </div>
         <div class="sync-actions">
-          <button
-            v-if="!hasConflict"
-            type="button"
-            class="retry-button"
-            @click="saveChanges"
-          >
-            Retry save
-          </button>
           <button type="button" class="retry-button secondary" @click="reloadLatest">
             Reload shared data
           </button>
@@ -113,12 +90,6 @@ h1 {
   letter-spacing: -0.04em;
 }
 
-.header-tools {
-  display: flex;
-  justify-content: flex-start;
-  margin-top: 0.5rem;
-}
-
 .retry-button {
   min-height: 38px;
   padding: 0.5rem 0.8rem;
@@ -129,16 +100,6 @@ h1 {
   font-size: 0.85rem;
   font-weight: 800;
   cursor: pointer;
-}
-
-.sync-status {
-  padding: .3rem .65rem;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-surface);
-  color: var(--color-text-muted);
-  font-size: 0.84rem;
-  font-weight: 700;
 }
 
 .local-mode-note {
@@ -222,10 +183,6 @@ h1 {
 
   .app-header {
     margin-bottom: 1rem;
-  }
-
-  .header-tools {
-    flex-wrap: wrap;
   }
 
   .sync-error {

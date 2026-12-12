@@ -97,6 +97,21 @@ def test_update_planner_success(client, family_with_authenticated_member):
     assert "updatedAt" in data
 
 
+def test_update_planner_keeps_selected_item(client, family_with_authenticated_member):
+    """The spinner's selected activity round-trips through the planner state."""
+    cookies = family_with_authenticated_member["cookies"]
+    state = {
+        "pendingItems": [{"name": "Hike", "count": 0}],
+        "completedItems": [],
+        "selectedItem": "Hike",
+    }
+    client.put("/api/planner", json={"state": state}, cookies=cookies)
+
+    data = client.get("/api/planner", cookies=cookies).json()
+
+    assert data["state"]["selectedItem"] == "Hike"
+
+
 def test_update_planner_revision_conflict(client, family_with_authenticated_member, db_session):
     """Test updating planner with wrong revision number."""
     # First, create a planner with revision 2

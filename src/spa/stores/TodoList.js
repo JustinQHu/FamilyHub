@@ -1,4 +1,11 @@
 import { defineStore } from 'pinia'
+import {
+  createPlannerItem,
+  deletePlannerItem,
+  resetPlannerItem,
+  updatePlannerItem
+} from '@/services/plannerItems.js'
+import { runSync } from '@/services/plannerStatus.js'
 import { useCompletedListStore } from './CompletedList.js'
 import { useSpinListStore } from './SpinList.js'
 
@@ -7,15 +14,15 @@ export const useTodoListStore = defineStore('todoList', {
     items: []
   }),
   actions: {
-    addItem(name, count = 0) {
-      const existingItem = this.items.find(item => item.name === name)
-      if (existingItem) {
-        existingItem.count = count
-        return
-      }
-      this.items.push({ name, count })
+    async addItem(name) {
+      const created = await runSync(() => createPlannerItem(name))
+      this.items.push({ id: created.id, name: created.description, count: created.completionCount })
     },
-    renameItem(index, name) {
+    async moveBack(item) {
+      const updated = await runSync(() => resetPlannerItem(item.id))
+      this.items.push({ id: updated.id, name: updated.description, count: updated.completionCount })
+    },
+    async renameItem(index, name) {
       const item = this.items[index]
       if (!item) throw new Error('This activity no longer exists.')
 
@@ -28,33 +35,31 @@ export const useTodoListStore = defineStore('todoList', {
       }
 
       const completedListStore = useCompletedListStore()
-      if (completedListStore.items.some(other => other.name === newName)) {
+      if (completedListStore.items.some(other => other.id !== item.id && other.name === newName)) {
         throw new Error('This activity already exists in the completed list.')
       }
 
-      const completedItem = completedListStore.items.find(other => other.name === item.name)
-      const spinListStore = useSpinListStore()
-      const isSelected = spinListStore.selectedItem?.name === item.name
+      await runSync(() => updatePlannerItem(item.id, { description: newName }))
 
+      const completedItem = completedListStore.items.find(other => other.id === item.id)
       item.name = newName
       if (completedItem) completedItem.name = newName
-      if (isSelected) spinListStore.selectItem(item)
     },
-    deleteItem(index) {
-      this.items.splice(index, 1)
+    async deleteItem(index) {
+      const item = this.items[index]
+      if (!item) return
+      await runSync(() => deletePlannerItem(item.id))
+      this.removeItemById(item.id)
+      const completedListStore = useCompletedListStore()
+      completedListStore.items = completedListStore.items.filter(other => other.id !== item.id)
+      const spinListStore = useSpinListStore()
+      if (spinListStore.selectedItem?.id === item.id) spinListStore.clearSelection()
     },
-    deleteItemByName(name) {
-      const index = this.items.findIndex(item => item.name === name)
-      if (index !== -1) {
-        this.items.splice(index, 1)
-      }
+    removeItemById(id) {
+      this.items = this.items.filter(item => item.id !== id)
     },
-    setItemCount(name, count) {
-      const item = this.items.find(item => item.name === name)
-      if (item) item.count = count
-    },
-    hasItem(name) {
-      return this.items.some(item => item.name === name)
+    hasItem(id) {
+      return this.items.some(item => item.id === id)
     }
   }
-})     
+})

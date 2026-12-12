@@ -34,20 +34,21 @@ const startEditing = async () => {
   editInput.value?.focus()
 }
 
-const saveEdit = () => {
+const saveEdit = async () => {
   try {
-    todoListStore.renameItem(props.index, editedName.value)
+    await todoListStore.renameItem(props.index, editedName.value)
     isEditing.value = false
   } catch (error) {
     editError.value = error instanceof Error ? error.message : 'Could not edit this activity.'
   }
 }
 
-const handleDelete = () => {
-  if (spinListStore.selectedItem?.name === props.name) {
-    spinListStore.clearSelection()
+const handleDelete = async () => {
+  try {
+    await todoListStore.deleteItem(props.index)
+  } catch {
+    // The sync banner shows the error.
   }
-  todoListStore.deleteItem(props.index)
 }
 </script>
 
