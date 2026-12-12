@@ -9,12 +9,12 @@ FamilyHub is a modern web application with two core features: **Activity Planner
 - 🖥️ **Backend**: Vultr VPS ($6/month) with PostgreSQL and Nginx
 - 📊 **Total Cost**: ~$7/month (includes SSL, all services)
 
-It supports two **deployment modes** that control authentication and data persistence:
+It supports **multi-tenant email authentication** with family management and invitations:
 
-- **Simple mode** (`DEPLOYMENT_MODE=simple`): Shared passcode protection and planner data persisted locally.
-- **Full mode** (`DEPLOYMENT_MODE=full`): Multi-tenant email authentication, family management, invitations, and planner data persisted in the backend database. Families and their data are isolated.
-
-**Everything is controlled by `DEPLOYMENT_MODE`. Both modes always require authentication and always persist data.**
+- **Email Registration**: Create account and join/create families
+- **Family Isolation**: Each family has isolated planner data
+- **Account Management**: Users can manage account, families, and invitations
+- **Sound Space Settings**: Stored locally in browser (not synced)
 
 ## 🏗️ Architecture
 
@@ -69,33 +69,37 @@ It supports two **deployment modes** that control authentication and data persis
 
 ## 📖 Using FamilyHub
 
-### Simple Mode (Default)
+### Home Page & Authentication
 
-Open the app and log in with the shared passcode. Use the navigation menu to switch between Activity Planner and Sound Space; the menu moves to the top on smaller screens.
+Visit the home page to sign in with email or register. After confirming your email link, create a family or join an invited one.
 
-### Full Mode
+### Family Management
 
-Visit the home page to sign in with email or register. After confirming your email link, create a family or join an invited one. Each family has its own planner; you can switch between families you are a member of. Sound Space settings remain local to your browser.
+- Create families and invite other users by email
+- Each family has its own Activity Planner with isolated data
+- Switch between families you are a member of
+- Accept/reject family invitations
+- Sound Space settings remain local to your browser (not shared)
+
+### Application Pages
 
 | Page | URL | Purpose |
 | --- | --- | --- |
-| Home / Login | `/` | Registration, sign-in, and family selection (full mode only). In simple mode, redirects to Activity Planner after passcode login. |
-| Activity Planner | `/planner/` | Manage, choose, and track family activities. Protected by passcode (simple mode) or email login (full mode). |
-| Sound Space | `/sleep/` | Play background noise for focus, relaxation, or sleep. Protected by passcode (simple mode) or email login (full mode). |
+| Home / Login | `/` | Registration, sign-in, and family selection |
+| Activity Planner | `/planner/` | Manage, choose, and track family activities. Protected by email login. |
+| Sound Space | `/sleep/` | Play background noise for focus, relaxation, or sleep. Protected by email login. |
 
 Direct visits and refreshes work at each URL. The Vue app handles all client-side routing.
 
 ### Activity Planner
 
-- Add family activities and prevent duplicate pending entries.
-- Edit pending activities while preserving their completion history.
-- Remove activities that are no longer desired.
-- Spin an animated, weighted chooser that favors activities completed fewer times.
-- Mark the selected activity completed, view completion counts, and move activities back to the pending list.
-- Synchronize the shared planner through the FastAPI backend.
-
-**Simple mode**: Planner is shared across all users with the passcode.  
-**Full mode**: Each family has an isolated planner; members see only their family's activities.
+- Add family activities and prevent duplicate pending entries
+- Edit pending activities while preserving their completion history
+- Remove activities that are no longer desired
+- Spin an animated, weighted chooser that favors activities completed fewer times
+- Mark the selected activity completed, view completion counts, and move activities back to the pending list
+- Synchronize the planner through the FastAPI backend in real-time
+- Each family has an isolated planner; members see only their family's activities
 
 ### Sound Space
 
@@ -274,15 +278,14 @@ Edit `backend/.env` to configure:
 DEBUG=True
 
 # Database URL
-# SQLite for development: sqlite:///./familyhub.db
-# PostgreSQL for production: postgresql://user:password@localhost/familyhub
+# Local development: sqlite:///./familyhub.db
+# Production: postgresql://user:password@hostname/familyhub
 DATABASE_URL=sqlite:///./familyhub.db
 
 # Security
 SECRET_KEY=your-32-character-secret-key-here
-DEPLOYMENT_MODE=simple  # or 'full'
 
-# Email configuration (for full mode)
+# Email configuration (for account verification and invitations)
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 SMTP_USER=your-email@gmail.com
@@ -293,20 +296,9 @@ EMAILS_FROM_EMAIL=noreply@familyhub.local
 FRONTEND_URL=http://localhost:5173
 ```
 
-### Deployment Modes
-
-**Simple Mode** (`DEPLOYMENT_MODE=simple`):
-- Shared passcode authentication
-- Single planner shared by all users
-- Minimal configuration
-- Best for personal/family use
-
-**Full Mode** (`DEPLOYMENT_MODE=full`):
-- Email-based multi-tenant authentication
-- Family management and invitations
-- Isolated data per family
-- Production-ready
-- Requires SMTP configuration
+**Database Selection**:
+- **Local Development**: Use `sqlite:///./familyhub.db` (file-based, no setup needed)
+- **Production**: Use `postgresql://user:password@hostname/familyhub` (see [Production Deployment](#-production-build--deployment))
 
 ## 🏭 Production Build & Deployment
 
