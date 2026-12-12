@@ -117,3 +117,127 @@ def accept_family_invitation(
     db.commit()
     db.refresh(membership)
     return membership
+
+
+def create_planner_item(db: Session, family_id: str, description: str, created_by_id: str, category: str = None) -> "PlannerItem":
+    """Create a new planner item for a family."""
+    from app.models import PlannerItem
+    
+    item = PlannerItem(
+        family_id=family_id,
+        description=description,
+        category=category,
+        created_by_id=created_by_id,
+        status="pending"
+    )
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+def get_planner_item(db: Session, item_id: str) -> "PlannerItem":
+    """Get a planner item by ID."""
+    from app.models import PlannerItem
+    return db.query(PlannerItem).filter(PlannerItem.id == item_id).first()
+
+
+def get_family_planner_items(db: Session, family_id: str, status: str = None) -> list:
+    """Get all planner items for a family, optionally filtered by status."""
+    from app.models import PlannerItem
+    
+    query = db.query(PlannerItem).filter(PlannerItem.family_id == family_id)
+    
+    if status:
+        query = query.filter(PlannerItem.status == status)
+    
+    return query.order_by(PlannerItem.created_at.desc()).all()
+
+
+def update_planner_item(db: Session, item_id: str, description: str = None, category: str = None, status: str = None) -> "PlannerItem":
+    """Update a planner item."""
+    from app.models import PlannerItem
+    
+    item = db.query(PlannerItem).filter(PlannerItem.id == item_id).first()
+    if not item:
+        return None
+    
+    if description is not None:
+        item.description = description
+    if category is not None:
+        item.category = category
+    if status is not None:
+        item.status = status
+    
+    item.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+def delete_planner_item(db: Session, item_id: str) -> bool:
+    """Delete a planner item."""
+    from app.models import PlannerItem
+    
+    item = db.query(PlannerItem).filter(PlannerItem.id == item_id).first()
+    if not item:
+        return False
+    
+    db.delete(item)
+    db.commit()
+    return True
+
+
+def mark_planner_item_complete(db: Session, item_id: str, completed_by_id: str) -> "PlannerItem":
+    """Mark a planner item as complete."""
+    from app.models import PlannerItem, PlannerItemCompletion
+    
+    item = db.query(PlannerItem).filter(PlannerItem.id == item_id).first()
+    if not item:
+        return None
+    
+    # Record completion
+    completion = PlannerItemCompletion(
+        item_id=item_id,
+        completed_by_id=completed_by_id
+    )
+    db.add(completion)
+    
+    # Update item
+    item.status = "completed"
+    item.last_completed_at = datetime.utcnow()
+    item.last_completed_by_id = completed_by_id
+    item.completion_count += 1
+    item.updated_at = datetime.utcnow()
+    
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+def reset_planner_item(db: Session, item_id: str) -> "PlannerItem":
+    """Reset a planner item back to pending."""
+    from app.models import PlannerItem
+    
+    item = db.query(PlannerItem).filter(PlannerItem.id == item_id).first()
+    if not item:
+        return None
+    
+    item.status = "pending"
+    item.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+def get_planner_item_completions(db: Session, item_id: str, limit: int = 10) -> list:
+    """Get completion history for a planner item."""
+    from app.models import PlannerItemCompletion
+    
+    return (
+        db.query(PlannerItemCompletion)
+        .filter(PlannerItemCompletion.item_id == item_id)
+        .order_by(PlannerItemCompletion.completed_at.desc())
+        .limit(limit)
+        .all()
+    )

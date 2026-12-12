@@ -30,6 +30,7 @@ class Family(Base):
     appliances = relationship("FamilyAppliance", back_populates="family", cascade="all, delete-orphan")
     planner = relationship("FamilyPlanner", back_populates="family", uselist=False, cascade="all, delete-orphan")
     invitations = relationship("FamilyInvitation", back_populates="family", cascade="all, delete-orphan")
+    planner_items = relationship("PlannerItem", back_populates="family", cascade="all, delete-orphan")
 
 
 class FamilyMembership(Base):
@@ -136,3 +137,38 @@ class FamilyAppliance(Base):
     # Relationships
     family = relationship("Family", back_populates="appliances")
     appliance = relationship("Appliance", back_populates="families")
+
+
+class PlannerItem(Base):
+    __tablename__ = "planner_items"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    family_id = Column(String(36), ForeignKey("families.id"), nullable=False)
+    description = Column(String(255), nullable=False)
+    category = Column(String(50), nullable=True)  # Optional category for grouping
+    status = Column(String(20), nullable=False, default="pending")  # "pending" or "completed"
+    completion_count = Column(Integer, default=0, nullable=False)
+    created_by_id = Column(String(36), ForeignKey("users.id"), nullable=False)
+    last_completed_at = Column(DateTime, nullable=True)
+    last_completed_by_id = Column(String(36), ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    # Relationships
+    family = relationship("Family", foreign_keys=[family_id])
+    created_by = relationship("User", foreign_keys=[created_by_id])
+    last_completed_by = relationship("User", foreign_keys=[last_completed_by_id])
+    completions = relationship("PlannerItemCompletion", back_populates="item", cascade="all, delete-orphan")
+
+
+class PlannerItemCompletion(Base):
+    __tablename__ = "planner_item_completions"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    item_id = Column(String(36), ForeignKey("planner_items.id"), nullable=False)
+    completed_by_id = Column(String(36), ForeignKey("users.id"), nullable=False)
+    completed_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    # Relationships
+    item = relationship("PlannerItem", back_populates="completions")
+    completed_by = relationship("User")

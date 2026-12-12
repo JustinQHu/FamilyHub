@@ -8,7 +8,7 @@ import logging
 from app.config import settings
 from app.database import init_db
 from app.utils.rate_limit import limiter
-from app.api import auth, account, planner, appliances, health
+from app.api import auth, account, planner, appliances, planner_items, health
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -55,6 +55,7 @@ app.include_router(health.router, prefix="/api", tags=["health"])
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(account.router, prefix="/api", tags=["account"])
 app.include_router(planner.router, prefix="/api", tags=["planner"])
+app.include_router(planner_items.router, prefix="/api", tags=["planner"])
 app.include_router(appliances.router, prefix="/api", tags=["appliances"])
 
 # Serve Vue SPA static files

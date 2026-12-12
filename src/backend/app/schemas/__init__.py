@@ -66,6 +66,47 @@ class PlannerUpdate(BaseModel):
     state: PlannerState
 
 
+# Planner Items Schemas
+class PlannerItemBase(BaseModel):
+    description: str
+    category: Optional[str] = None
+
+
+class PlannerItemCreate(PlannerItemBase):
+    pass
+
+
+class PlannerItemUpdate(BaseModel):
+    description: Optional[str] = None
+    category: Optional[str] = None
+
+
+class PlannerItemResponse(PlannerItemBase):
+    id: str
+    status: str  # "pending" or "completed"
+    completionCount: int
+    createdByEmail: str
+    lastCompletedByEmail: Optional[str] = None
+    lastCompletedAt: Optional[datetime] = None
+    createdAt: datetime
+    updatedAt: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class PlannerItemCompletion(BaseModel):
+    completedByEmail: str
+    completedAt: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class PlannerItemDetailResponse(PlannerItemResponse):
+    completions: Optional[List[PlannerItemCompletion]] = []
+
+
 # Appliance Schemas
 class ApplianceBase(BaseModel):
     id: str
