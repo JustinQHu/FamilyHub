@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readFile } from 'node:fs/promises'
 import {
   createSessionToken,
   hasValidSession,
@@ -15,6 +16,16 @@ const authEnv = {
   PASSCODE: testPasscode,
   SESSION_SECRET: sessionSecret
 }
+
+test('app entry pages expose the large favicon for browser favorites', async () => {
+  for (const path of ['../index.html', '../planner/index.html', '../sleep/index.html']) {
+    const html = await readFile(new URL(path, import.meta.url), 'utf8')
+    assert.match(html, /rel="icon" type="image\/png" href="\/apple-touch-icon-v5\.png" sizes="180x180"/)
+  }
+  const icon = await readFile(new URL('../public/apple-touch-icon-v5.png', import.meta.url))
+  assert.equal(icon.readUInt32BE(16), 180)
+  assert.equal(icon.readUInt32BE(20), 180)
+})
 
 test('session tokens validate only when signed and not expired', async () => {
   const now = 1_800_000_000_000
