@@ -30,6 +30,9 @@ coverage
 
 .eslintcache
 
+# Deployment guides (local reference only)
+VULTR_DEPLOYMENT_GUIDE.md
+
 # Cypress
 /cypress/videos/
 /cypress/screenshots/
