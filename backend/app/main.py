@@ -7,6 +7,7 @@ import logging
 
 from app.config import settings
 from app.database import init_db
+from app.utils.rate_limit import limiter
 from app.api import auth, account, planner, appliances, health
 
 # Configure logging
@@ -19,6 +20,15 @@ app = FastAPI(
     version=settings.APP_VERSION,
     debug=settings.DEBUG
 )
+
+# Add rate limiting middleware
+app.state.limiter = limiter
+from slowapi.errors import RateLimitExceeded
+from fastapi.exceptions import RequestValidationError
+
+@app.exception_handler(RateLimitExceeded)
+async def rate_limit_handler(request, exc):
+    return {"detail": "Rate limit exceeded. Please try again later."}
 
 # Add CORS middleware
 app.add_middleware(
