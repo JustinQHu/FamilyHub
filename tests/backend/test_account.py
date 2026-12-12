@@ -21,8 +21,8 @@ def test_get_account_authenticated(client, db):
 def test_create_family_unauthenticated(client):
     """Test creating family without authentication returns 401."""
     response = client.post(
-        "/api/account",
-        json={"action": "create_family", "name": "Test Family"}
+        "/api/account/create-family",
+        json={"name": "Test Family"}
     )
     assert response.status_code == 401
 
@@ -34,5 +34,5 @@ def test_account_endpoint_exists(client):
     assert response.status_code == 401
     
     # POST should require auth
-    response = client.post("/api/account", json={})
+    response = client.post("/api/account/create-family", json={"name": "x"})
     assert response.status_code == 401

@@ -198,3 +198,32 @@ def test_get_account_with_families(client, authenticated_user, db_session):
     assert len(data["account"]["families"]) == 1
     assert data["account"]["families"][0]["name"] == "User's Family"
     assert data["account"]["families"][0]["role"] == "owner"
+
+
+def test_switch_family_changes_active_family(client, family_with_owner, authenticated_user, db_session):
+    """Switching families updates the active family reported by the account."""
+    other = Family(id="family-2", name="Other Family")
+    db_session.add(other)
+    db_session.flush()
+    db_session.add(FamilyMembership(
+        id="membership-2", user_id=authenticated_user["user"].id, family_id=other.id,
+        role="member", created_at=datetime.utcnow() + timedelta(minutes=1)
+    ))
+    db_session.commit()
+
+    cookies = authenticated_user["cookies"]
+    assert client.get("/api/account", cookies=cookies).json()["account"]["activeFamily"]["id"] == "family-2"
+
+    response = client.post("/api/account/switch-family", json={"familyId": "family-1"}, cookies=cookies)
+    assert response.status_code == 200
+    assert client.get("/api/account", cookies=cookies).json()["account"]["activeFamily"]["id"] == "family-1"
+
+
+def test_switch_family_rejects_non_member(client, family_with_owner, authenticated_user, db_session):
+    """A user cannot activate a family they do not belong to."""
+    db_session.add(Family(id="family-3", name="Stranger Family"))
+    db_session.commit()
+    response = client.post(
+        "/api/account/switch-family", json={"familyId": "family-3"}, cookies=authenticated_user["cookies"]
+    )
+    assert response.status_code == 404

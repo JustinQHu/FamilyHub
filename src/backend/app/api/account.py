@@ -7,7 +7,7 @@ from datetime import datetime
 
 from app.database import get_db
 from app.schemas import AccountResponse, FamilyCreate, FamilyResponse, AccountInfo, FamilyInfo
-from app.models import User, FamilyMembership, FamilyInvitation
+from app.models import User, FamilyMembership, FamilyInvitation, FamilySession
 from app.crud import (
     create_family,
     get_user_families,
@@ -15,7 +15,7 @@ from app.crud import (
     invite_family_member,
     accept_family_invitation
 )
-from app.depends import get_current_user, require_family_owner
+from app.depends import find_active_membership, get_current_session, get_current_user, require_family_owner
 from app.utils.email import send_invitation_email
 
 logger = logging.getLogger(__name__)
@@ -26,6 +26,7 @@ router = APIRouter()
 @router.get("/account")
 async def get_account_info(
     user: User = Depends(get_current_user),
+    session_obj: FamilySession = Depends(get_current_session),
     db: Session = Depends(get_db)
 ):
     """
@@ -49,10 +50,8 @@ async def get_account_info(
             })
         
         # Get active family (most recent)
-        membership = db.query(FamilyMembership).filter(
-            FamilyMembership.user_id == user.id
-        ).order_by(FamilyMembership.created_at.desc()).first()
-        
+        membership = find_active_membership(db, user.id, session_obj)
+
         active_family = None
         if membership:
             active_family = {
@@ -81,55 +80,32 @@ async def get_account_info(
         )
 
 
-@router.post("/account")
-async def account_action(
-    action: str,
+@router.post("/account/switch-family")
+async def switch_family_endpoint(
+    data: dict,
     user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-    **kwargs
+    session_obj: FamilySession = Depends(get_current_session),
+    db: Session = Depends(get_db)
 ):
-    """
-    Handle various account actions.
-    
-    Actions:
-    - create-family: Create a new family (body: FamilyCreate)
-    - invite-member: Invite member to active family (body: {email: str})
-    - leave-family: Leave a family (query: family_id)
-    """
-    try:
-        if action == "create-family":
-            # This should be handled by POST /account/create-family for better REST design
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Use POST /account/create-family instead"
-            )
-        
-        elif action == "invite-member":
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Use POST /account/invite-member instead"
-            )
-        
-        else:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Unknown action: {action}"
-            )
-    
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error in account_action: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="An error occurred while processing your request"
-        )
+    """Make another family the active one for this session (body: {"familyId": str})."""
+    family_id = data.get("familyId")
+    membership = db.query(FamilyMembership).filter(
+        FamilyMembership.user_id == user.id,
+        FamilyMembership.family_id == family_id
+    ).first() if isinstance(family_id, str) else None
+    if not membership:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Family not found")
+
+    session_obj.active_family_id = membership.family_id
+    db.commit()
+    return {"id": membership.family.id, "name": membership.family.name, "role": membership.role}
 
 
 @router.post("/account/create-family")
 async def create_family_endpoint(
     family_data: FamilyCreate,
     user: User = Depends(get_current_user),
+    session_obj: FamilySession = Depends(get_current_session),
     db: Session = Depends(get_db)
 ):
     """
@@ -156,6 +132,8 @@ async def create_family_endpoint(
         
         # Create family
         family = create_family(db, family_data.name.strip(), user.id)
+        session_obj.active_family_id = family.id
+        db.commit()
         
         logger.info(f"User {user.id} created family {family.id}")
         

@@ -22,7 +22,7 @@ async function switchFamily(event) {
   error.value = ''
   try {
     await accountAction('switch-family', { familyId })
-    window.location.assign('/planner/')
+    window.location.reload()
   } catch (problem) {
     event.target.value = props.account.activeFamily.id
     error.value = problem instanceof Error ? problem.message : 'Could not switch families.'

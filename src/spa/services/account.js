@@ -49,10 +49,14 @@ export async function login({ email, password }) {
 
 const ACTION_ROUTES = {
   logout: () => ['/api/auth/logout', {}],
-  'create-family': ({ name }) => ['/api/account/create-family', { name }]
+  'create-family': ({ name }) => ['/api/account/create-family', { name }],
+  'switch-family': ({ familyId }) => ['/api/account/switch-family', { familyId }],
+  invite: ({ email }) => ['/api/account/invite-member', { email }]
 }
 
 export async function accountAction(action, values = {}) {
-  const [path, body] = ACTION_ROUTES[action]?.(values) ?? ['/api/account', { action, ...values }]
+  const route = ACTION_ROUTES[action]
+  if (!route) throw new Error(`Unknown account action: ${action}`)
+  const [path, body] = route(values)
   return responseJson(await postJson(path, body))
 }
