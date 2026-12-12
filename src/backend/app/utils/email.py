@@ -300,3 +300,68 @@ FamilyHub Team
     
     client = await get_email_client()
     return await client.send_email(to_email, subject, html_content, text_content)
+
+
+
+async def send_invitation_email(to_email: str, family_name: str, invitation_id: str) -> bool:
+    """Send family invitation email."""
+    subject = f"You're invited to join {family_name} on FamilyHub"
+    
+    # Build acceptance link
+    acceptance_link = f"{settings.FRONTEND_URL}/invite/{invitation_id}"
+    
+    # Text version
+    text_content = f"""
+You're invited to join {family_name} on FamilyHub!
+
+To accept the invitation, click the link below:
+{acceptance_link}
+
+This invitation will expire in 7 days.
+
+If you don't have a FamilyHub account yet, you'll be able to create one when you accept the invitation.
+
+If you don't want to join this family, you can safely ignore this email.
+
+—
+FamilyHub Team
+"""
+    
+    # HTML version
+    html_content = f"""
+<html>
+<body style="font-family: Arial, sans-serif; color: #333;">
+    <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+        <h2>Family Invitation 👨‍👩‍👧‍👦</h2>
+        
+        <p>You're invited to join <strong>{family_name}</strong> on FamilyHub!</p>
+        
+        <div style="margin: 30px 0;">
+            <a href="{acceptance_link}" 
+               style="background-color: #4CAF50; color: white; padding: 12px 30px; 
+                      text-decoration: none; border-radius: 4px; display: inline-block;">
+                Accept Invitation
+            </a>
+        </div>
+        
+        <p>This invitation will expire in 7 days. After that, you'll need to ask the family owner to send a new invitation.</p>
+        
+        <p style="color: #999; font-size: 12px;">
+            If you don't have a FamilyHub account yet, you'll be able to create one when you accept the invitation.
+        </p>
+        
+        <p style="color: #999; font-size: 12px;">
+            If you don't want to join this family, you can safely ignore this email.
+        </p>
+        
+        <hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">
+        <p style="color: #999; font-size: 12px;">
+            © FamilyHub Team
+        </p>
+    </div>
+</body>
+</html>
+"""
+    
+    client = await get_email_client()
+    return await client.send_email(to_email, subject, html_content, text_content)

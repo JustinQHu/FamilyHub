@@ -29,6 +29,7 @@ class Family(Base):
     members = relationship("FamilyMembership", back_populates="family", cascade="all, delete-orphan")
     appliances = relationship("FamilyAppliance", back_populates="family", cascade="all, delete-orphan")
     planner = relationship("FamilyPlanner", back_populates="family", uselist=False, cascade="all, delete-orphan")
+    invitations = relationship("FamilyInvitation", back_populates="family", cascade="all, delete-orphan")
 
 
 class FamilyMembership(Base):
@@ -37,14 +38,33 @@ class FamilyMembership(Base):
         UniqueConstraint('family_id', 'user_id', name='unique_family_user'),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     family_id = Column(String(36), ForeignKey("families.id"), nullable=False)
     user_id = Column(String(36), ForeignKey("users.id"), nullable=False)
     role = Column(String(20), nullable=False)  # "owner" or "member"
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     # Relationships
     family = relationship("Family", back_populates="members")
     user = relationship("User", back_populates="families")
+
+
+class FamilyInvitation(Base):
+    __tablename__ = "family_invitations"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    family_id = Column(String(36), ForeignKey("families.id"), nullable=False)
+    email = Column(String(255), nullable=False)
+    invited_by_id = Column(String(36), ForeignKey("users.id"), nullable=False)
+    status = Column(String(20), nullable=False, default="pending")  # "pending", "accepted", "declined"
+    expires_at = Column(DateTime, nullable=False)
+    accepted_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    # Relationships
+    family = relationship("Family", back_populates="invitations")
+    invited_by = relationship("User")
+
 
 
 class FamilySession(Base):
