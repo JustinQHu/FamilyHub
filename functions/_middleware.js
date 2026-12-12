@@ -8,8 +8,10 @@ const LOGIN_PAGE = `<!doctype html>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
-    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=4" sizes="64x64">
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=4" sizes="any">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=5" sizes="64x64">
+    <link rel="icon" type="image/png" href="/favicon-32x32-v5.png" sizes="32x32">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5" sizes="any">
+    <link rel="apple-touch-icon" href="/apple-touch-icon-v5.png" sizes="180x180">
     <title>Log in | FamilyHub</title>
     <style>
       * { box-sizing: border-box; }
@@ -117,7 +119,7 @@ export async function onRequest(context) {
     return Response.redirect(new URL('/sleep/', request.url), 308)
   }
 
-  if (pathname === '/favicon.svg' || pathname === '/favicon.ico') {
+  if (['/favicon.svg', '/favicon.ico', '/favicon-32x32-v5.png', '/apple-touch-icon-v5.png'].includes(pathname)) {
     return addSecurityHeaders(await context.next())
   }
 

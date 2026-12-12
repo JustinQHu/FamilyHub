@@ -76,6 +76,18 @@ test('middleware protects both app pages and allows authenticated access', async
   assert.equal(publicFaviconIco.status, 200)
   assert.equal(await publicFaviconIco.text(), 'ico')
 
+  for (const path of ['/favicon-32x32-v5.png', '/apple-touch-icon-v5.png']) {
+    const response = await middleware({
+      request: new Request(`https://planner.example${path}`),
+      env: {},
+      next: async () => new Response('png', {
+        headers: { 'Content-Type': 'image/png' }
+      })
+    })
+    assert.equal(response.status, 200)
+    assert.equal(await response.text(), 'png')
+  }
+
   for (const path of ['/', '/planner/', '/sleep/', '/assets/app.js']) {
     const response = await middleware({
       request: new Request(`https://planner.example${path}`),
@@ -85,7 +97,9 @@ test('middleware protects both app pages and allows authenticated access', async
     assert.equal(response.status, 200)
     const loginPage = await response.text()
     assert.match(loginPage, /Welcome to FamilyHub/)
-    assert.match(loginPage, /href="\/favicon\.svg\?v=4"/)
+    assert.match(loginPage, /href="\/favicon\.svg\?v=5"/)
+    assert.match(loginPage, /href="\/favicon-32x32-v5\.png"/)
+    assert.match(loginPage, /href="\/apple-touch-icon-v5\.png"/)
     assert.match(loginPage, /Log in with the shared family passcode/)
     assert.match(loginPage, /window\.location\.reload\(\)/)
     assert.match(response.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/)
