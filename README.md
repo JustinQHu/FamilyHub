@@ -15,6 +15,8 @@ Direct visits and refreshes work at each URL. The HTML entry points all load the
 
 ### Family Planner
 
+![Family Planner showing activities, the weighted chooser, and completed activities](docs/family-planner.png)
+
 - Add family activities and prevent duplicate pending entries.
 - Edit pending activities while preserving their completion history.
 - Remove activities that are no longer desired.
@@ -23,6 +25,8 @@ Direct visits and refreshes work at each URL. The HTML entry points all load the
 - Synchronize the shared planner through a GitHub Discussion.
 
 ### Acoustic Sleep
+
+![Acoustic Sleep showing the sleep schedule, noise options, and volume control](docs/acoustic-sleep.png)
 
 1. Choose a bedtime, wake time, white/pink/brown noise, and volume. Select **Save schedule** to keep these settings on the current device.
 2. Select **Start sound** to begin playback. Starting also saves the current settings; volume changes made during playback are saved too. Sound stops when you select **Stop sound** or at the next occurrence of the wake time. Bedtime does not automatically start playback.
