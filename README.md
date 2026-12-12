@@ -1,29 +1,35 @@
 # FamilyHub
 
-FamilyHub brings together a family activity picker and Acoustic Sleep. The planner helps you choose and track family activities; Acoustic Sleep lets you set a sleep schedule and listen to background noise.
+FamilyHub is a responsive Vue app with two features: Family Planner, a shared activity picker, and Acoustic Sleep, a device-local sleep schedule and background-noise player. A shared passcode protects both features.
 
-## Screenshot
+## Using FamilyHub
 
-Family Planner in an earlier interface:
+Open the app and log in with the shared passcode. Use the navigation menu to switch between Family Planner and Acoustic Sleep; the menu moves to the top on smaller screens.
 
-![Family Planner screenshot](docs/familyplanner-screenshot.png)
+| Page | URL | Purpose |
+| --- | --- | --- |
+| Family Planner | `/` or `/planner/` | Manage, choose, and track family activities. |
+| Acoustic Sleep | `/sleep/` | Save a sleep schedule and play background noise. |
 
-## Features
+Direct visits and refreshes work at each URL. The HTML entry points all load the same Vue app; switching pages within the app does not reload it.
+
+### Family Planner
 
 - Add family activities and prevent duplicate pending entries.
 - Edit pending activities while preserving their completion history.
 - Remove activities that are no longer desired.
-- Spin an animated chooser to randomly select a pending activity.
-- Use weighted selection so activities completed fewer times have a higher chance of being chosen.
-- Mark the selected activity as completed.
-- View completion counts and move activities back to the pending list.
-- Protect the planner with a passcode and synchronize its shared state through a GitHub Discussion.
-- Log in with a shared passcode and navigate between features using the app menu.
-- Use the app in a responsive three-column desktop layout or a single-column mobile layout.
-- Use Acoustic Sleep at `/sleep/` to save a bedtime, wake time, noise choice (white, pink, or brown), and volume on your device.
-- Start sound manually; it plays until stopped or until the next wake time while the page and audio remain active.
+- Spin an animated, weighted chooser that favors activities completed fewer times.
+- Mark the selected activity completed, view completion counts, and move activities back to the pending list.
+- Synchronize the shared planner through a GitHub Discussion.
 
-Acoustic Sleep settings are stored in the browser's local storage, not shared through GitHub or cleared by logging out. The volume readout shows digital gain in dB relative to the generated sound, not measured speaker loudness. Start playback with the button each time; bedtime does not automatically start audio. Sound continues when navigating between app pages. Keep the app open and the device awake. Browsers or device power settings can interrupt audio or delay the wake-time stop, so this is not an alarm. Clearing browser storage removes the saved settings.
+### Acoustic Sleep
+
+1. Choose a bedtime, wake time, white/pink/brown noise, and volume. Select **Save schedule** to keep these settings on the current device.
+2. Select **Start sound** to begin playback. Starting also saves the current settings; volume changes made during playback are saved too. Sound stops when you select **Stop sound** or at the next occurrence of the wake time. Bedtime does not automatically start playback.
+
+Sound continues while switching between pages in FamilyHub, but stops when you log out or close the app. Keep the app open and the device awake: browser or device power settings may interrupt playback or delay stopping. This feature is not an alarm.
+
+Settings are stored in the browser's local storage, not shared through GitHub or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them. The dB readout is digital gain relative to the generated sound, not a measurement of speaker loudness.
 
 ## Tech Stack
 
@@ -33,6 +39,7 @@ Acoustic Sleep settings are stored in the browser's local storage, not shared th
 - Cloudflare Pages Functions (compiled as a Worker)
 - GitHub GraphQL API
 - Pinia
+- Web Audio API
 - ECMAScript modules (ESM)
 - CSS
 
@@ -57,8 +64,7 @@ npm install
 npm run dev
 ```
 
-> Passcode protection and data persistence require server-side functions. To run the full app locally, refer to [Run Locally with Workers](#run-locally-with-workers).
-> Alternatively, use `feature-flags.js` to disable them and run a local-only version.
+> Vite alone does not run the authentication or planner API. To test those features, use [Run Locally with Workers](#run-locally-with-workers). For a local-only frontend, temporarily disable both switches in [`feature-flags.js`](./functions/_lib/feature-flags.js); planner changes then last only until reload. Restore the desired switches before deploying.
 
 Vite will print the local development URL in the terminal.
 
@@ -68,7 +74,7 @@ Vite will print the local development URL in the terminal.
 npm run build
 ```
 
-The compiled application is written to `dist/`.
+The build writes the frontend to `dist/` and compiles the Functions Worker to `.wrangler/functions/`.
 
 ### Preview a Production Build
 
@@ -80,7 +86,7 @@ The Vite development server and preview server do not run the Cloudflare Worker.
 
 ## Cloudflare Workers Setup
 
-The app is deployed as a Cloudflare Worker named `familyplanner`, with Vite's output in `dist/` served as static assets. The build also compiles the existing `functions/` routes into a Worker script, preserving the passcode middleware and GitHub Discussion API. Wrangler runs the Worker before serving assets so both app pages and their bundles stay protected.
+The app is deployed as a Cloudflare Worker named `familyplanner`, with Vite's output in `dist/` served as static assets. The existing Worker name is retained after the FamilyHub rename to preserve the deployment. The build compiles the `functions/` routes into a Worker script. Wrangler runs the Worker before serving assets so both app pages and their bundles stay protected.
 
 The Worker name is set in [`wrangler.jsonc`](./wrangler.jsonc). If your existing Worker uses a different name, change it there before deploying. Manual workflow runs upload a version of the existing `familyplanner` Worker and expose it at the `manual-preview-familyplanner` Version URL.
 
@@ -174,13 +180,17 @@ The existing Pages configuration and secrets are separate from Workers. Copy the
 
 ## Tests
 
-Run the Node test suite for authentication, feature flags, GitHub Discussion handling, planner state validation, and stale-write handling with:
+Run the Node test suite for authentication, feature flags, planner state and synchronization, activity editing, and sleep audio calculations with:
 
 ```sh
 npm test
 ```
 
-## How It Works
+## Architecture
+
+`src/App.vue` provides the app shell and client-side navigation. Both pages remain mounted when switching between them, so planner synchronization and sleep playback can continue. Separate Vite HTML entry points for `/`, `/planner/`, and `/sleep/` bootstrap this same app and support direct visits.
+
+### Planner
 
 The app uses three Pinia stores:
 
@@ -192,9 +202,14 @@ When an activity is selected and marked complete, it moves from pending activiti
 
 The Pages Functions are compiled into a Worker script. It gates protected page assets behind the passcode session and proxies planner reads/writes to GitHub's GraphQL API. Browser code never receives the GitHub token. The Discussion is the shared source of truth; update timestamps detect stale writes and ask the user to reload the latest shared state.
 
+### Acoustic Sleep
+
+The sleep page generates looping white, pink, or brown noise locally using the Web Audio API. The volume slider controls digital gain. The page calculates the next local wake time and checks it while playback is active; browser throttling or suspension can delay that check. Sleep settings are independent of planner synchronization and remain in local storage even when the planner's GitHub persistence is disabled.
+
 ## Project Structure
 
 ```text
+index.html                   # Root entry point
 planner/
 └── index.html               # Direct entry point for /planner/
 sleep/
@@ -204,8 +219,7 @@ src/
 ├── main.js                  # Vue app bootstrap and Pinia plugin setup
 ├── assets/
 │   ├── base.css             # Global CSS reset and typography defaults
-│   ├── logo.svg              # Brand logo asset
-│   └── main.css              # Custom properties (colors, shadows) shared across components
+│   └── main.css             # Shared colors, shadows, and page styling
 ├── components/
 │   ├── TodoList.vue           # Pending activities panel with item count badge
 │   ├── TodoListInput.vue      # Activity name input with duplicate prevention
@@ -241,14 +255,15 @@ tests/
 ├── auth.test.js              # Session token, passcode login, middleware, route normalization
 ├── feature-flags.test.js     # Feature flag combinations and default states
 ├── github-discussion.test.js # Discussion CRUD, stale-write rejection, error logging
-└── planner-state.test.js     # Planner state validation, discussion round-trip, legacy handling
+├── planner-state.test.js     # Planner state validation, discussion round-trip, legacy handling
+├── sleep.test.js             # Noise generation, wake time, and volume calculations
+└── todo-list.test.js         # Activity editing and validation
 
-docs/
-└── familyplanner-screenshot.png  # App screenshot for README
+public/                       # Favicons and other static assets
 
 vite.config.js                # Vite build config with app entry points and devtools plugin
 .wrangler/functions/          # Built Worker functions (generated by npm run build)
 
-wrangler.jsonc                # Cloudflare Workers Pages deployment config
+wrangler.jsonc                # Cloudflare Worker and static asset configuration
 .gitignore                    # Git ignore rules for local artifacts and generated files
 ```
