@@ -81,19 +81,25 @@ If you use nvm, run `nvm install && nvm use` from the project root to use the ve
 npm install
 ```
 
-## Local Development
+## Deployment Modes
 
-### Frontend Only (Vite)
+FamilyHub supports two deployment modes. Choose the one that fits your needs and follow the local development and production deployment guides for that mode.
+
+### Simple Mode (Default)
+
+**Use this if**: You want a quick, low-maintenance setup with shared passcode authentication and GitHub Discussion storage.
+
+#### Local Development
+
+**Frontend Only**:
 
 ```sh
 npm run dev
 ```
 
-Vite will print the local development URL in the terminal. The frontend loads and renders, but authentication and planner sync are not available without the Worker.
+Vite will print the local development URL in the terminal. The frontend loads and renders, but authentication and planner sync are not available.
 
-### Local Testing with Workers
-
-#### Simple Mode
+**Testing with Local Worker**:
 
 1. Create a test GitHub repository and enable Discussions.
 2. Create a fine-grained GitHub token with **Discussions: Read and write** permission for that repository.
@@ -120,59 +126,7 @@ npx wrangler dev
 
 5. Open the printed local URL, sign in with your passcode, and test Activity Planner and Sound Space. Changes save to your test Discussion.
 
-#### Full Mode
-
-1. Build the app:
-
-```sh
-npm run build
-```
-
-2. Set up the migrations symlink (one-time):
-
-```sh
-cd tests/fixtures && ln -s ../../migrations migrations && cd ../..
-```
-
-3. Apply D1 migrations locally:
-
-```sh
-npx wrangler d1 migrations apply familyhub-accounts-local-test --local --config tests/fixtures/wrangler.accounts.jsonc
-```
-
-4. Run the Worker with the full-mode fixture:
-
-```sh
-npx wrangler dev --config tests/fixtures/wrangler.accounts.jsonc --ip 127.0.0.1 --port 8891
-```
-
-5. Open the printed URL, sign up with a synthetic email (e.g., `test@example.com`). Wrangler logs the confirmation link to the terminal. Click it to verify and create a family.
-
-6. Test inviting members, switching families, and Activity Planner data isolation.
-
-**Note**: The fixture uses simulated email; check Wrangler logs for confirmation links.
-
-## Production Build
-
-```sh
-npm run build
-```
-
-The build writes the frontend to `dist/` and compiles the Functions Worker to `.wrangler/functions/`.
-
-### Preview a Production Build
-
-```sh
-npm run preview
-```
-
-The Vite preview server does not run the Cloudflare Worker. Use `npm run build && npx wrangler dev` for full testing.
-
-## Cloudflare Deployment
-
-The app is deployed as a Cloudflare Worker named `familyplanner`, with Vite's output in `dist/` served as static assets. The build compiles the `functions/` routes into a Worker script.
-
-### Simple Mode Deployment
+#### Production Deployment
 
 1. **Create GitHub Discussion backend**:
    - Enable Discussions in your GitHub repository.
@@ -206,7 +160,69 @@ npx wrangler deploy
 - Store production app credentials as Cloudflare secrets; never put them in code.
 - Add a Cloudflare rate-limiting rule for `POST /api/auth/login` to limit passcode guessing.
 
-### Full Mode Deployment
+### Full Mode (Multi-Tenant)
+
+**Use this if**: You need email-based authentication, multiple families, family invitations, and isolated data for each family.
+
+#### Keeping Local Dev and Production D1 Instances Separate
+
+FamilyHub strictly isolates local development from production:
+
+| Aspect | Local Development | Production |
+| --- | --- | --- |
+| **Config file** | `tests/fixtures/wrangler.accounts.jsonc` | `wrangler.jsonc` |
+| **Database ID** | Dummy ID (`00000000-0000-0000-0000-000000000002`) | Your real Cloudflare D1 database ID |
+| **Storage location** | Local filesystem: `.wrangler/state/v3/d1/` | Cloudflare remote D1 database |
+| **Command flag** | `--local` | `--remote` |
+| **Email service** | Simulated (logs to terminal) | Real Cloudflare Email Service |
+| **Data persistence** | Ephemeral; cleared on rebuild | Persistent; backed up by Cloudflare |
+
+**Key safety mechanisms**:
+1. The local fixture uses a **dummy database ID** that cannot connect to Cloudflare
+2. Local data is stored **only in `.wrangler/state/v3/d1/`** in the project (not on Cloudflare)
+3. `--local` flag in commands explicitly targets only the local database
+4. `--remote` flag in commands explicitly targets only the production database
+5. The main `wrangler.jsonc` has your **real production database ID** and must never be used with `--local`
+6. Never mix config files: always use `--config tests/fixtures/wrangler.accounts.jsonc` for local dev
+
+#### Local Development
+
+1. Build the app:
+
+```sh
+npm run build
+```
+
+2. Set up the migrations symlink (one-time):
+
+```sh
+cd tests/fixtures && ln -s ../../migrations migrations && cd ../..
+```
+
+3. Apply D1 migrations locally:
+
+```sh
+npx wrangler d1 migrations apply familyhub-accounts-local-test --local --config tests/fixtures/wrangler.accounts.jsonc
+```
+
+The local D1 instance is isolated: it uses a dummy database ID and stores data only in `.wrangler/state/v3/d1/` within the fixture directory. This database is **never** connected to Cloudflare and **never** touches production data.
+
+4. Run the Worker with the full-mode fixture:
+
+```sh
+npx wrangler dev --config tests/fixtures/wrangler.accounts.jsonc --ip 127.0.0.1 --port 8891
+```
+
+5. Open the printed URL, sign up with a synthetic email (e.g., `test@example.com`). Wrangler logs the confirmation link to the terminal. Click it to verify and create a family.
+
+6. Test inviting members, switching families, and Activity Planner data isolation.
+
+**Important notes**:
+- The fixture uses simulated email; check Wrangler logs for confirmation links.
+- Local data is stored in `.wrangler/state/v3/d1/` and isolated from production. Each `npm run dev` starts fresh unless you preserve the `.wrangler` directory.
+- Never use production database IDs in local configs. The fixture uses a dummy ID by design.
+
+#### Production Deployment
 
 1. **Create D1 database**:
 
@@ -269,6 +285,17 @@ npx wrangler deploy
 - Configure Cloudflare WAF rate limiting for `/api/account` to prevent abuse.
 - Use only HTTPS origins in production.
 - Store all secrets in Cloudflare, never in code.
+
+## Production Build
+
+For testing a production build locally without deploying to Cloudflare:
+
+```sh
+npm run build
+npm run preview
+```
+
+The build writes the frontend to `dist/` and compiles the Functions Worker to `.wrangler/functions/`. The Vite preview server does not run the Cloudflare Worker; use `npm run build && npx wrangler dev` for full testing with Worker functionality.
 
 ## Automatic Deployment
 
