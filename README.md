@@ -123,7 +123,7 @@ Sound can continue while switching between pages in FamilyHub, locking the scree
 
 1. Navigate to backend directory:
 ```bash
-cd backend
+cd src/backend
 ```
 
 2. Create virtual environment:
@@ -156,9 +156,9 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 ### Setup Frontend
 
-1. Navigate to root directory:
+1. Navigate to SPA directory:
 ```bash
-cd ..
+cd src/spa
 ```
 
 2. Install dependencies:
@@ -179,12 +179,29 @@ npm run dev
 - **API**: http://localhost:8000
 - **API Documentation**: http://localhost:8000/docs
 
+### Quick Setup from Root
+
+For convenience, you can also run from the root directory:
+
+```bash
+# Install both backend and SPA dependencies
+npm run install
+
+# Start frontend
+npm run dev
+
+# In another terminal, start backend
+cd src/backend
+source venv/bin/activate
+uvicorn app.main:app --reload
+```
+
 ## 🐳 Docker Setup (Optional)
 
 For a complete local environment with PostgreSQL:
 
 ```bash
-cd backend
+cd src/backend
 docker-compose up
 ```
 
@@ -196,46 +213,81 @@ This starts:
 
 ```
 FamilyHub/
-├── backend/                     # Python FastAPI backend
-│   ├── app/
-│   │   ├── models/             # SQLAlchemy ORM models
-│   │   │   └── __init__.py     # User, Family, Appliance, etc.
-│   │   ├── schemas/            # Pydantic request/response schemas
-│   │   │   └── __init__.py
-│   │   ├── crud/               # Database CRUD operations
-│   │   │   └── __init__.py
-│   │   ├── api/                # API endpoints
-│   │   │   ├── health.py       # GET /api/health
-│   │   │   ├── auth.py         # POST /api/auth/*
-│   │   │   ├── account.py      # GET/POST /api/account
-│   │   │   ├── planner.py      # GET/PUT /api/planner
-│   │   │   └── appliances.py   # GET/POST /api/family/appliances/*
-│   │   ├── utils/
-│   │   │   └── auth.py         # Token, JWT, hashing utilities
-│   │   ├── config.py           # Configuration & environment settings
-│   │   ├── database.py         # SQLAlchemy setup & session management
-│   │   └── main.py             # FastAPI app initialization & SPA routing
-│   ├── tests/                  # pytest tests (ready for implementation)
-│   ├── requirements.txt         # Python dependencies
-│   ├── .env.example             # Environment configuration template
-│   ├── Dockerfile               # Production Docker image
-│   ├── docker-compose.yml       # Local development with PostgreSQL
-│   └── setup.sh                 # Quick setup script
-├── src/                         # Vue.js frontend
-│   ├── pages/
-│   │   ├── HomePage.vue        # Login/registration (full mode)
-│   │   ├── PlannerPage.vue     # Activity Planner
-│   │   └── SleepPage.vue       # Sound Space
-│   ├── components/             # Reusable components
-│   ├── stores/                 # Pinia stores (TODO list, spinner, completed)
-│   ├── services/               # API services (account, planner, sleep)
-│   ├── App.vue                 # App shell
-│   └── main.js                 # Vue app bootstrap
-├── package.json
-├── vite.config.js
-├── tsconfig.json
-└── README.md                    # This file
-```
+├── src/
+│   ├── backend/                     # Python FastAPI backend
+│   │   ├── app/
+│   │   │   ├── models/             # SQLAlchemy ORM models
+│   │   │   │   ├── user.py
+│   │   │   │   └── family.py
+│   │   │   ├── schemas/            # Pydantic request/response schemas
+│   │   │   │   ├── auth.py
+│   │   │   │   └── __init__.py
+│   │   │   ├── crud/               # Database CRUD operations
+│   │   │   │   └── __init__.py
+│   │   │   ├── api/                # API endpoints
+│   │   │   │   ├── health.py       # GET /api/health
+│   │   │   │   ├── auth.py         # POST /api/auth/*
+│   │   │   │   ├── account.py      # GET/POST /api/account
+│   │   │   │   ├── planner.py      # GET/PUT /api/planner
+│   │   │   │   └── appliances.py   # GET/POST /api/family/appliances/*
+│   │   │   ├── utils/
+│   │   │   │   ├── auth.py         # Token, JWT, hashing utilities
+│   │   │   │   ├── email.py        # Email sending
+│   │   │   │   └── rate_limit.py   # Rate limiting
+│   │   │   ├── middleware/         # Middleware (CORS, auth, etc.)
+│   │   │   ├── config.py           # Configuration & environment settings
+│   │   │   ├── database.py         # SQLAlchemy setup & session management
+│   │   │   └── main.py             # FastAPI app initialization & SPA routing
+│   │   ├── tests/                  # pytest tests (ready for implementation)
+│   │   ├── migrations/             # Database migrations (future)
+│   │   ├── requirements.txt         # Python dependencies
+│   │   ├── .env.example             # Environment configuration template
+│   │   ├── Dockerfile               # Production Docker image
+│   │   ├── docker-compose.yml       # Local development with PostgreSQL
+│   │   ├── setup.sh                 # Quick setup script
+│   │   └── venv/                    # Virtual environment (git ignored)
+│   │
+│   └── spa/                         # Vue.js frontend (Single Page App)
+│       ├── pages/
+│       │   ├── HomePage.vue        # Login/registration
+│       │   ├── PlannerPage.vue     # Activity Planner
+│       │   └── SleepPage.vue       # Sound Space
+│       ├── components/             # Reusable components
+│       │   ├── TodoList.vue
+│       │   ├── TodoListItem.vue
+│       │   ├── Spinner.vue
+│       │   ├── CompletedList.vue
+│       │   ├── AccountPanel.vue
+│       │   └── icons/
+│       ├── stores/                 # Pinia stores (TODO list, spinner, completed)
+│       │   ├── TodoList.js
+│       │   ├── SpinList.js
+│       │   └── CompletedList.js
+│       ├── services/               # API services (account, planner, sleep)
+│       │   ├── account.js
+│       │   ├── plannerSync.js
+│       │   └── sleepAudio.js
+│       ├── assets/                 # Static styles and images
+│       │   ├── main.css
+│       │   └── base.css
+│       ├── App.vue                 # App shell
+│       ├── main.js                 # Vue app bootstrap
+│       ├── index.html              # HTML entry point
+│       ├── vite.config.js          # Vite build configuration
+│       ├── jsconfig.json           # JS configuration
+│       ├── package.json            # SPA dependencies
+│       ├── package-lock.json       # Dependency lock file
+│       └── node_modules/           # Dependencies (git ignored)
+│
+├── migrations/                      # Legacy migrations (to be refactored)
+├── public/                          # Legacy static files (to be refactored)
+├── docs/                            # Documentation
+├── .github/                         # GitHub workflows and config
+├── package.json                     # Root package.json (wrapper scripts)
+├── README.md                        # This file
+├── VULTR_DEPLOYMENT_GUIDE.md       # Deployment guide (not committed)
+├── .gitignore                       # Git ignore rules
+└── .git/                            # Git repository
 
 ## 🔌 API Endpoints
 
@@ -305,10 +357,11 @@ FRONTEND_URL=http://localhost:5173
 ### Build Frontend
 
 ```bash
+cd src/spa
 npm run build
 ```
 
-The compiled SPA will be in `dist/`.
+The compiled SPA will be in `src/spa/dist/`.
 
 ### Production Deployment
 
@@ -320,6 +373,7 @@ The Vue SPA is deployed to **Cloudflare Pages** (free tier):
 
 ```bash
 # Build Vue app
+cd src/spa
 npm run build
 
 # Install Wrangler CLI
@@ -361,6 +415,7 @@ The FastAPI backend is deployed to a **Vultr VPS** ($6/month Compute plan):
 
 1. Create Vultr account and deploy Ubuntu 24.04 LTS instance
 2. Follow the **[VULTR_DEPLOYMENT_GUIDE.md](./VULTR_DEPLOYMENT_GUIDE.md)** for complete setup:
+   - Adjust paths from `backend/` to `src/backend/` in the guide
    - System configuration
    - PostgreSQL installation
    - FastAPI application setup
@@ -373,6 +428,7 @@ The FastAPI backend is deployed to a **Vultr VPS** ($6/month Compute plan):
 sudo systemctl start familyhub-api.service
 
 # Or manually with gunicorn
+cd src/backend
 gunicorn -w 4 -k uvicorn.workers.UvicornWorker app.main:app
 ```
 
@@ -411,7 +467,7 @@ Alternatively, deploy using Docker:
 
 ```bash
 # Build Docker image
-docker build -t familyhub-backend ./backend
+docker build -t familyhub-backend ./src/backend
 
 # Run container
 docker run -d \
@@ -444,7 +500,7 @@ docker start familyhub-api
 For testing before deploying to Vultr:
 
 ```bash
-cd backend
+cd src/backend
 gunicorn -w 4 -k uvicorn.workers.UvicornWorker app.main:app --bind 0.0.0.0:8000
 ```
 
@@ -453,7 +509,7 @@ gunicorn -w 4 -k uvicorn.workers.UvicornWorker app.main:app --bind 0.0.0.0:8000
 ### Backend Tests
 
 ```bash
-cd backend
+cd src/backend
 pytest                  # Run all tests
 pytest -v              # Verbose
 pytest --cov           # With coverage
@@ -462,6 +518,7 @@ pytest --cov           # With coverage
 ### Frontend Tests
 
 ```bash
+cd src/spa
 npm run test
 ```
 
@@ -496,23 +553,24 @@ The FastAPI backend includes these SQLAlchemy ORM models:
 
 **Terminal 1 - Backend**:
 ```bash
-cd backend
+cd src/backend
 source venv/bin/activate
 uvicorn app.main:app --reload
 ```
 
 **Terminal 2 - Frontend**:
 ```bash
+cd src/spa
 npm run dev
 ```
 
 ### Making API Changes
 
-1. Update the Pydantic schema in `backend/app/schemas/__init__.py`
-2. Update the SQLAlchemy model in `backend/app/models/__init__.py` (if needed)
-3. Implement the endpoint in `backend/app/api/*.py`
+1. Update the Pydantic schema in `src/backend/app/schemas/__init__.py`
+2. Update the SQLAlchemy model in `src/backend/app/models/__init__.py` (if needed)
+3. Implement the endpoint in `src/backend/app/api/*.py`
 4. Test with Swagger UI at http://localhost:8000/docs
-5. Update the Vue service in `src/services/*.js`
+5. Update the Vue service in `src/spa/services/*.js`
 
 ### Database Changes
 

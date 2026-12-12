@@ -12,16 +12,12 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url))
+      '@': fileURLToPath(new URL('.', import.meta.url))
     },
   },
   build: {
     rollupOptions: {
-      input: {
-        home: fileURLToPath(new URL('./index.html', import.meta.url)),
-        planner: fileURLToPath(new URL('./planner/index.html', import.meta.url)),
-        sleep: fileURLToPath(new URL('./sleep/index.html', import.meta.url))
-      }
+      input: fileURLToPath(new URL('./index.html', import.meta.url))
     }
   }
 })
