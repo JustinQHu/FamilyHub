@@ -506,20 +506,106 @@ gunicorn -w 4 -k uvicorn.workers.UvicornWorker app.main:app --bind 0.0.0.0:8000
 
 ## 🧪 Testing
 
+### Test Structure
+
+```
+tests/
+├── backend/                 # Backend (Python) tests
+│   ├── conftest.py         # pytest fixtures and configuration
+│   ├── test_health.py      # Health check endpoint tests
+│   ├── test_auth.py        # Authentication endpoint tests
+│   ├── test_account.py     # Account management tests
+│   ├── test_planner.py     # Planner endpoint tests
+│   ├── test_appliances.py  # Appliances endpoint tests
+│   ├── test_models.py      # Database model tests
+│   └── test_database.py    # Database utility tests
+│
+└── spa/                     # Frontend (Vue) tests
+    ├── auth.test.js
+    ├── accounts.test.js
+    ├── planner-state.test.js
+    ├── sleep.test.js
+    ├── todo-list.test.js
+    ├── feature-flags.test.js
+    ├── github-discussion.test.js
+    ├── d1-planner.test.js
+    ├── fixtures/
+    └── api/
+```
+
 ### Backend Tests
+
+Run all backend tests:
 
 ```bash
 cd src/backend
 pytest                  # Run all tests
-pytest -v              # Verbose
-pytest --cov           # With coverage
+pytest -v              # Verbose output
+pytest --cov           # With coverage report
+pytest tests/backend/test_health.py  # Specific test file
+pytest tests/backend/test_health.py::test_health_check  # Specific test
 ```
 
+**Test Coverage**:
+- ✅ Health check endpoint
+- ✅ Authentication endpoints (request-link, confirm-link, logout)
+- ✅ Account management endpoints
+- ✅ Planner endpoints
+- ✅ Appliances endpoints
+- ✅ Database models (User, Family, FamilyMembership, FamilySession)
+- ✅ Database initialization and sessions
+
+**Test Database**: All backend tests use an in-memory SQLite database for fast, isolated testing.
+
 ### Frontend Tests
+
+Run all frontend tests:
 
 ```bash
 cd src/spa
 npm run test
+```
+
+---
+
+### Common Testing Commands
+
+**From root directory**:
+
+```bash
+# Run all tests (backend + frontend)
+npm run test:all  # (requires setup script)
+
+# Run only backend tests
+cd src/backend && pytest
+
+# Run only frontend tests
+cd src/spa && npm run test
+
+# Run with coverage
+cd src/backend && pytest --cov=app
+```
+
+### Writing New Tests
+
+**Backend Test Example**:
+
+```python
+def test_new_feature(client, db):
+    """Test description."""
+    response = client.get("/api/endpoint")
+    assert response.status_code == 200
+    assert "expected_key" in response.json()
+```
+
+**Frontend Test Example** (Jest):
+
+```javascript
+describe('New Feature', () => {
+  test('should work correctly', () => {
+    expect(true).toBe(true);
+  });
+});
 ```
 
 ## 📋 Database Models
