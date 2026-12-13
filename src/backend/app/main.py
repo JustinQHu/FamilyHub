@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 from pathlib import Path
+import hmac
 import logging
 
 from app.config import settings
@@ -38,6 +39,20 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def require_backend_api_key(request, call_next):
+    if request.url.path == "/api/health":
+        return await call_next(request)
+    if not settings.BACKEND_API_KEY:
+        logger.error("BACKEND_API_KEY is not configured")
+        return JSONResponse(status_code=503, content={"detail": "Backend authentication is not configured."})
+    supplied_key = request.headers.get("X-FamilyHub-API-Key", "")
+    if not hmac.compare_digest(supplied_key.encode("utf-8"), settings.BACKEND_API_KEY.encode("utf-8")):
+        return JSONResponse(status_code=401, content={"detail": "Invalid backend credentials."})
+    return await call_next(request)
+
 
 # Initialize database
 @app.on_event("startup")

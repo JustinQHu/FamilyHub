@@ -27,8 +27,8 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --prefix src/spa
 
-      - name: Test backend proxy
-        run: node --test tests/spa/proxy.test.js
+      - name: Test backend proxies
+        run: node --test tests/spa/proxy.test.js src/spa/vite-proxy.test.js
 
       - name: Build SPA assets
         run: |

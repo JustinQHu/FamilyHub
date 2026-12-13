@@ -18,7 +18,7 @@ It supports **multi-tenant email authentication** with family management and inv
 
 ## 📚 Documentation
 
-- **[API_ENDPOINTS.md](API_ENDPOINTS.md)** – full API endpoint reference (interactive docs at http://localhost:8000/docs)
+- **[API_ENDPOINTS.md](API_ENDPOINTS.md)** – full API endpoint reference
 - **[DEPLOYMENT.md](DEPLOYMENT.md)** – Cloudflare Worker, proxy, Vultr VPS, Docker and production guides
 
 ## 🏗️ Architecture
@@ -124,17 +124,26 @@ Sound can continue while switching between pages in FamilyHub, locking the scree
 # Backend (terminal 1)
 cd src/backend
 bash setup-local.sh        # creates .env, venv, installs deps, initializes SQLite (familyhub.db)
+# Set BACKEND_API_KEY in .env to a random value from: openssl rand -hex 32
 source venv/bin/activate
 uvicorn app.main:app --reload
 
 # Frontend (terminal 2)
 cd src/spa
 npm install                # first time only
+read -rs BACKEND_API_KEY   # enter the same key used in the backend .env
+export BACKEND_API_KEY
 npm run dev
 ```
 
-- Backend: http://localhost:8000 (API docs: http://localhost:8000/docs)
+- Backend: http://localhost:8000 (`/api/health` is public)
 - Frontend: http://localhost:5173
+- Local interactive API docs: http://localhost:5173/docs (through Vite)
+
+The backend rejects every other HTTP path without `X-FamilyHub-API-Key`;
+the Vite server adds it without sending it to the browser. Do not prefix the
+key with `VITE_`, commit it, or reuse the production key locally. Direct API
+clients must send the header themselves.
 
 In development `EMAIL_PROVIDER=console` prints the registration verification code in the backend log.
 
@@ -143,7 +152,7 @@ In development `EMAIL_PROVIDER=console` prints the registration verification cod
 - **Frontend** (Vite dev server): http://localhost:5173 (or 5174 if the port is taken)
 - **Backend** (FastAPI): http://localhost:8000
 
-1. **Frontend**: the Vite dev server proxies `/api` → `http://localhost:8000` (`src/spa/vite.config.js`), so the browser only talks to its own origin, exactly like the Cloudflare proxy. Leave `VITE_API_URL` unset (override the proxy target with `BACKEND_URL`).
+1. **Frontend**: the Vite dev server proxies `/api` → `http://localhost:8000` (`src/spa/vite.config.js`), adding `BACKEND_API_KEY` server-side. Leave `VITE_API_URL` unset (override the proxy target with `BACKEND_URL`).
 2. **Backend**: CORS origins are set in `src/backend/app/config.py`:
    ```python
    CORS_ORIGINS = [
@@ -179,6 +188,7 @@ src/backend/venv/bin/python -m pytest tests/backend -q   # backend tests (repo r
 cd src/backend && source venv/bin/activate
 uvicorn app.main:app --reload --port 8000                # backend dev server
 
+# In a separate terminal, export the matching BACKEND_API_KEY first:
 cd src/spa && npm run dev                                # frontend dev server
 ```
 
@@ -277,7 +287,7 @@ Covers health, auth (register, login, logout), email providers, account, planner
 ### Frontend Tests
 
 ```bash
-node --test tests/spa/proxy.test.js    # Cloudflare proxy, from repo root
+node --test tests/spa/proxy.test.js src/spa/vite-proxy.test.js
 ```
 
 Some other files in `tests/spa/` are legacy tests and currently fail on missing modules/packages.
@@ -330,7 +340,7 @@ See [Local Development](#-local-development) for setup.
 1. Update the Pydantic schema in `src/backend/app/schemas/__init__.py`
 2. Update the SQLAlchemy model in `src/backend/app/models/__init__.py` (if needed)
 3. Implement the endpoint in `src/backend/app/api/*.py`
-4. Test with Swagger UI at http://localhost:8000/docs
+4. Test with Swagger UI at http://localhost:5173/docs while the keyed Vite proxy is running
 5. Update the Vue service in `src/spa/services/*.js`
 
 ### Database Changes
@@ -374,7 +384,7 @@ before changing a production schema.
 
 ### Documentation
 
-- **API Docs**: [API_ENDPOINTS.md](API_ENDPOINTS.md) / http://localhost:8000/docs (Swagger UI)
+- **API Docs**: [API_ENDPOINTS.md](API_ENDPOINTS.md) / http://localhost:5173/docs (local Swagger UI through Vite)
 - **Deployment**: [DEPLOYMENT.md](DEPLOYMENT.md)
 - **Troubleshooting**: see [Local Development](#-local-development)
 - **Code Structure**: See [Project Structure](#-project-structure) section

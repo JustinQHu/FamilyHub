@@ -20,6 +20,12 @@ and then starts the backend with
 for PostgreSQL and `/api/health`. Tests must pass before deployment begins; a
 failed migration prevents replacement of the backend container.
 
+**Existing deployments upgrading to backend API-key protection:** configure
+the same new key in the VPS and Cloudflare first. Deploy the updated Worker
+before the updated backend, following [the rollout steps](#backend-api-key-rollout).
+The older backend accepts the extra header, but the newer backend rejects
+requests until the Worker sends the key.
+
 ### 1. Prepare the VPS
 
 These steps target a **new Ubuntu 24.04 LTS x86-64 Vultr VPS**. Replace
@@ -201,6 +207,7 @@ Enter the following configuration and replace every placeholder:
 POSTGRES_PASSWORD=replace_with_random_hex_password
 DATABASE_URL=postgresql+psycopg://familyhub:replace_with_random_hex_password@postgres:5432/familyhub
 SECRET_KEY=replace_with_long_random_secret
+BACKEND_API_KEY=replace_with_separate_random_hex_key
 FRONTEND_URL=https://familyhub.example.com
 CORS_ORIGINS=["https://familyhub.example.com"]
 EMAIL_PROVIDER=smtp
@@ -215,7 +222,9 @@ SMTP_PASSWORD=replace_with_brevo_smtp_key
 Replace every placeholder. Generate independent secrets with `openssl rand
 -hex 32`; the PostgreSQL password must be the same in `POSTGRES_PASSWORD` and
 `DATABASE_URL`. If using a password containing URL-special characters, encode
-it in the URL. Do not commit the file or place its contents in the workflow.
+it in the URL. The `BACKEND_API_KEY` must be a separate random secret, also
+configured as a Cloudflare Worker secret below. Do not commit the file or
+place its contents in the workflow.
 Compose forces `DEBUG=False` and does not publish PostgreSQL's port.
 
 #### Configure Brevo transactional email
@@ -451,13 +460,19 @@ gh workflow run deploy-cloudflare-workers.yml --ref main
 ### 4. Set the backend URL
 
 In Cloudflare, open **Workers & Pages → familyhub → Settings → Variables
-and Secrets**, add the plaintext variable `BACKEND_URL` with the HTTPS backend
-origin, for example `https://api.familyhub.justinhu.org`, and deploy/save the
-configuration as prompted. On the first deployment, create this variable
-immediately after the Worker appears; API requests will not reach FastAPI
-until it is set. The Worker's `keep_vars: true` preserves dashboard-managed
-variables on later deployments. Leave `VITE_API_URL` unset so browser requests
-stay same-origin.
+and Secrets**:
+
+1. Add the plaintext variable `BACKEND_URL` with the HTTPS backend origin,
+   for example `https://api.familyhub.justinhu.org`.
+2. Add `BACKEND_API_KEY` as an **encrypted secret**, using exactly the same
+   key as in the VPS `.env.production`. Save/deploy the configuration as
+   prompted. Never use a `VITE_` variable for this key or expose it in the SPA.
+
+On the first deployment, configure these immediately after the Worker
+appears; API requests will fail until both are set. The Worker's
+`keep_vars: true` preserves dashboard-managed variables on later deployments;
+secrets are also retained. Leave `VITE_API_URL` unset so browser requests stay
+same-origin.
 
 ### 5. Verify the Worker
 
@@ -474,3 +489,33 @@ stay same-origin.
    when signed out; a `502` means the proxy could not reach the backend. If
    API calls fail, check `BACKEND_URL`, backend HTTPS, and the workflow and
    Worker logs.
+
+### Backend API-key rollout
+
+The Worker overwrites any browser-supplied `X-FamilyHub-API-Key` header with
+its own secret before forwarding. FastAPI checks this header on every HTTP
+path except `/api/health`; missing or incorrect keys return `401`, and missing
+server configuration returns `503`. The key authenticates the proxy, not the
+user: account sessions and permissions remain required.
+
+For an existing deployment, avoid a mismatched-key outage:
+
+1. Generate a new random key with `openssl rand -hex 32` in a private terminal.
+   Add it as `BACKEND_API_KEY` in `/opt/familyhub/.env.production` on the VPS.
+   Keep the file mode `600`; do not commit, paste into logs, or share the key.
+2. Add the **same** value as an encrypted `BACKEND_API_KEY` secret to the
+   existing `familyhub` Worker in Cloudflare. Do not add it as a GitHub Actions
+   variable or a `VITE_` value.
+3. Commit and push these application changes, then run **Deploy to Cloudflare
+   Workers** first. Confirm the Worker can still reach `/api/health`.
+4. Run **Deploy backend to Vultr**. Verify that direct access to
+   `https://api.yourdomain.com/api/account` without the key returns `401`
+   with `Invalid backend credentials.`, then test sign-in through the Worker.
+   Health remains available without the key.
+
+For a new installation, configure the same secret on both sides before
+relying on API calls; the backend may be deployed before the Worker exists.
+The deployment uses a single key, so rotating it later requires a brief
+maintenance window: update the secret on both sides and redeploy the backend.
+Never deploy an older unprotected backend image as a rollback without
+understanding that it removes this protection.

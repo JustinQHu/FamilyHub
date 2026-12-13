@@ -14,6 +14,7 @@ if [ ! -f .env ]; then
     cp .env.example .env
     echo "✅ .env created. Please review and update if needed:"
     echo "   - Update SECRET_KEY with a random 32+ character string"
+    echo "   - Set BACKEND_API_KEY to a separate random key (openssl rand -hex 32)"
     echo "   - Configure email settings if testing email features"
 else
     echo "✅ .env file already exists"
@@ -86,8 +87,8 @@ echo ""
 echo "   2. Start the development server:"
 echo "      uvicorn app.main:app --reload"
 echo ""
-echo "   3. Visit the API documentation:"
-echo "      http://localhost:8000/docs"
+echo "   3. Set the same BACKEND_API_KEY in the Vite server environment, start"
+echo "      the frontend, then visit http://localhost:5173/docs"
 echo ""
 echo "📊 Database:"
 echo "   Location: src/backend/familyhub.db"

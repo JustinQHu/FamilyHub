@@ -1,6 +1,11 @@
 # FamilyHub API Endpoints
 
-> Moved from the README. Interactive docs: http://localhost:8000/docs
+> Local interactive docs: http://localhost:5173/docs through the keyed Vite proxy.
+
+The backend requires `X-FamilyHub-API-Key` on every HTTP path except
+`/api/health`. The Cloudflare Worker and local Vite proxy add this header;
+never expose the key to the browser. Account-specific endpoints also require
+the user's session cookie.
 
 ## 📡 API Endpoints
 
@@ -32,8 +37,7 @@
 - `GET /api/family/appliances` - Get family's enabled appliances
 - `POST /api/appliances/toggle` - Enable/disable appliance
 
-**All endpoints require authentication** (email-based session cookie)  
-**Interactive API Docs**: http://localhost:8000/docs
+**Interactive API Docs**: http://localhost:5173/docs through the local Vite proxy
 
 ## 🔌 API Endpoints
 
@@ -63,7 +67,7 @@
 - `GET /api/family/appliances` - Get family's enabled appliances
 - `POST /api/family/appliances/{id}/toggle` - Toggle appliance status
 
-Auto-generated API documentation available at http://localhost:8000/docs
+Local auto-generated API documentation is available at http://localhost:5173/docs.
 
 ## 📈 API Summary
 

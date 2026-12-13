@@ -8,6 +8,7 @@ services:
     environment:
       - DATABASE_URL=sqlite:///./familyhub.db
       - SECRET_KEY=your-super-secret-key-change-in-production
+      - BACKEND_API_KEY=${BACKEND_API_KEY:?Set BACKEND_API_KEY in your environment}
       - DEBUG=True
     volumes:
       - .:/app

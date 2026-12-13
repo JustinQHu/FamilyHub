@@ -4,7 +4,7 @@ import { onRequest as middleware } from '../../functions/_middleware.js'
 import { createSessionToken } from '../../functions/_lib/auth.js'
 import { onRequestGet as getPlanner } from '../../functions/api/planner.js'
 
-const env = { BACKEND_URL: 'https://api.example.com' }
+const env = { BACKEND_URL: 'https://api.example.com', BACKEND_API_KEY: 'test-backend-api-key' }
 
 function run(request, extraEnv = env) {
   return middleware({ request, env: extraEnv, next: async () => new Response('static', { status: 200 }) })
@@ -22,15 +22,38 @@ test('proxy mode forwards /api requests with cookies to the backend', async () =
   try {
     const response = await run(new Request('https://app.example/api/auth/complete?x=1', {
       method: 'POST',
-      headers: { Origin: 'https://app.example', Cookie: 'session_token=old', 'Content-Type': 'application/json' },
+      headers: { Origin: 'https://app.example', Cookie: 'session_token=old', 'Content-Type': 'application/json', 'X-FamilyHub-API-Key': 'attacker' },
       body: '{"a":1}'
     }))
     assert.equal(response.status, 200)
     assert.match(response.headers.get('Set-Cookie'), /session_token=abc/)
     assert.equal(calls[0].url, 'https://api.example.com/api/auth/complete?x=1')
     assert.equal(calls[0].init.headers.get('Cookie'), 'session_token=old')
+    assert.equal(calls[0].init.headers.get('X-FamilyHub-API-Key'), 'test-backend-api-key')
     assert.equal(calls[0].init.headers.get('X-Forwarded-Host'), 'app.example')
     assert.equal(calls[0].init.headers.has('host'), false)
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+test('missing backend key fails closed except for health', async () => {
+  const realFetch = globalThis.fetch
+  const calls = []
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init })
+    return Response.json({ status: 'ok' })
+  }
+  try {
+    const config = { BACKEND_URL: 'https://api.example.com' }
+    const denied = await run(new Request('https://app.example/api/account'), config)
+    assert.equal(denied.status, 503)
+    assert.equal(calls.length, 0)
+    const health = await run(new Request('https://app.example/api/health', {
+      headers: { 'X-FamilyHub-API-Key': 'attacker' }
+    }), config)
+    assert.equal(health.status, 200)
+    assert.equal(calls[0].init.headers.has('X-FamilyHub-API-Key'), false)
   } finally {
     globalThis.fetch = realFetch
   }

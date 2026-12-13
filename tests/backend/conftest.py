@@ -74,6 +74,7 @@ def client(db_session):
     from fastapi.testclient import TestClient
     from app.database import get_db
     from app.main import app
+    from app.config import settings
     from app.utils.rate_limit import limiter
 
     # Rate limits are per-IP and shared across tests; they are not what these tests exercise
@@ -88,12 +89,14 @@ def client(db_session):
     app.dependency_overrides[get_db] = override_get_db
     
     # Create test client
-    test_client = TestClient(app)
-    
-    yield test_client
-    
-    # Cleanup
-    app.dependency_overrides.clear()
+    original_key = settings.BACKEND_API_KEY
+    settings.BACKEND_API_KEY = "test-backend-api-key"
+    try:
+        with TestClient(app, headers={"X-FamilyHub-API-Key": settings.BACKEND_API_KEY}) as test_client:
+            yield test_client
+    finally:
+        settings.BACKEND_API_KEY = original_key
+        app.dependency_overrides.clear()
 
 
 @pytest.fixture

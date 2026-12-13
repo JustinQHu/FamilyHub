@@ -9,6 +9,7 @@ services:
       AUTO_MIGRATE: "False"
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env.production}
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env.production}
+      BACKEND_API_KEY: ${BACKEND_API_KEY:?Set BACKEND_API_KEY in .env.production}
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:?Set EMAIL_PROVIDER in .env.production}
       FRONTEND_URL: ${FRONTEND_URL:?Set FRONTEND_URL in .env.production}
     ports:

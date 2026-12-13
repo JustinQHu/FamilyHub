@@ -22,6 +22,11 @@ export async function proxyToBackend(request, env) {
   if (!base) return jsonResponse({ error: 'BACKEND_URL is not a valid http(s) URL.' }, 503)
 
   const incoming = new URL(request.url)
+  const apiKey = env.BACKEND_API_KEY
+  if (incoming.pathname !== '/api/health' && (typeof apiKey !== 'string' || !apiKey)) {
+    console.error('[FamilyHub] BACKEND_API_KEY is not configured')
+    return jsonResponse({ error: 'The FamilyHub service is not configured.' }, 503)
+  }
   const safeMethod = ['GET', 'HEAD', 'OPTIONS'].includes(request.method)
   if (!safeMethod && request.headers.get('Origin') !== incoming.origin) {
     return jsonResponse({ error: 'Request origin was rejected.' }, 403)
@@ -30,6 +35,8 @@ export async function proxyToBackend(request, env) {
   const target = new URL(`${incoming.pathname}${incoming.search}`, base)
   const headers = new Headers(request.headers)
   for (const name of HOP_BY_HOP) headers.delete(name)
+  headers.delete('X-FamilyHub-API-Key')
+  if (apiKey) headers.set('X-FamilyHub-API-Key', apiKey)
   headers.set('X-Forwarded-Host', incoming.host)
   headers.set('X-Forwarded-Proto', incoming.protocol.replace(':', ''))
   const clientIp = request.headers.get('CF-Connecting-IP')
