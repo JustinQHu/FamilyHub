@@ -1,4 +1,4 @@
-name: Deploy backend to Vultr
+name: Deploy backend to VPS
 
 on:
   workflow_dispatch:

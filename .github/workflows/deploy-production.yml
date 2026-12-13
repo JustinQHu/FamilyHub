@@ -1,4 +1,4 @@
-name: Deploy merged changes to production
+name: Deploy to production
 
 on:
   push:
