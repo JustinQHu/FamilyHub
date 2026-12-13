@@ -2,6 +2,11 @@ name: Deploy to Cloudflare Workers
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -9,6 +14,7 @@ permissions:
 concurrency:
   group: cloudflare-workers-production
   cancel-in-progress: false
+  queue: max
 
 jobs:
   deploy:
@@ -16,6 +22,14 @@ jobs:
     steps:
       - name: Check out selected revision
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - name: Check out deployment tools
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .deployment-tools
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -24,16 +38,30 @@ jobs:
           cache: npm
           cache-dependency-path: src/spa/package-lock.json
 
+      - name: Validate PIV configuration and record revision
+        id: revision
+        env:
+          PIV_URL: ${{ vars.SPA_PIV_URL }}
+        run: |
+          node .deployment-tools/scripts/deploy/piv.mjs validate
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Install frontend dependencies
         run: npm ci --prefix src/spa
 
       - name: Test backend proxies
         run: node --test tests/spa/proxy.test.js src/spa/vite-proxy.test.js
 
+      - name: Test deployment checks
+        run: node --test .deployment-tools/tests/deployment/*.test.mjs
+
       - name: Build SPA assets
+        env:
+          DEPLOY_SHA: ${{ steps.revision.outputs.sha }}
         run: |
           npm run build --prefix src/spa -- --outDir ../../dist --emptyOutDir
           cp -R public/. dist/
+          node -e "require('fs').writeFileSync('dist/build-info.json', JSON.stringify({sha: process.env.DEPLOY_SHA}))"
 
       - name: Build and deploy production Worker
         uses: cloudflare/wrangler-action@v4
@@ -43,3 +71,9 @@ jobs:
           command: |
             pages functions build functions --outdir .wrangler/functions
             deploy
+
+      - name: Verify deployed Worker and SPA
+        env:
+          PIV_URL: ${{ vars.SPA_PIV_URL }}
+          EXPECTED_SHA: ${{ steps.revision.outputs.sha }}
+        run: node .deployment-tools/scripts/deploy/piv.mjs spa

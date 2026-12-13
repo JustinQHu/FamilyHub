@@ -2,6 +2,21 @@ name: Deploy backend to Vultr
 
 on:
   workflow_dispatch:
+    inputs:
+      bootstrap:
+        description: "First deployment only: confirm there is no existing production database"
+        required: true
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      ref:
+        required: true
+        type: string
+      bootstrap:
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -9,6 +24,7 @@ permissions:
 concurrency:
   group: backend-production
   cancel-in-progress: false
+  queue: max
 
 jobs:
   deploy:
@@ -17,6 +33,30 @@ jobs:
     steps:
       - name: Check out selected revision
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - name: Check out deployment tools
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .deployment-tools
+
+      - name: Set up Node.js for deployment checks
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Validate PIV configuration and record revision
+        id: revision
+        env:
+          PIV_URL: ${{ vars.BACKEND_PIV_URL }}
+        run: |
+          node .deployment-tools/scripts/deploy/piv.mjs validate
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Test deployment checks
+        run: node --test .deployment-tools/tests/deployment/*.test.mjs
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -34,7 +74,9 @@ jobs:
           TESTING: "true"
 
       - name: Build backend image
-        run: docker build --tag "familyhub-backend:$GITHUB_SHA" src/backend
+        env:
+          DEPLOY_SHA: ${{ steps.revision.outputs.sha }}
+        run: docker build --tag "familyhub-backend:$DEPLOY_SHA" src/backend
 
       - name: Configure SSH
         env:
@@ -48,14 +90,30 @@ jobs:
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/familyhub_known_hosts
           chmod 600 ~/.ssh/familyhub_deploy ~/.ssh/familyhub_known_hosts
 
+      - name: Back up and verify production database
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          DEPLOY_SHA: ${{ steps.revision.outputs.sha }}
+          BOOTSTRAP: ${{ inputs.bootstrap && 'true' || 'false' }}
+        run: |
+          test -n "$VPS_HOST"
+          test -n "$VPS_USER"
+          ssh -i ~/.ssh/familyhub_deploy -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/familyhub_known_hosts \
+            "$VPS_USER@$VPS_HOST" \
+            "IMAGE_TAG=$DEPLOY_SHA BACKUP_NAME=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT BOOTSTRAP=$BOOTSTRAP bash -s -- /opt/familyhub" \
+            < .deployment-tools/scripts/deploy/backup.sh
+
       - name: Transfer image and Compose configuration
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
+          DEPLOY_SHA: ${{ steps.revision.outputs.sha }}
         run: |
           test -n "$VPS_HOST"
           test -n "$VPS_USER"
-          docker save "familyhub-backend:$GITHUB_SHA" | gzip | ssh \
+          docker save "familyhub-backend:$DEPLOY_SHA" | gzip | ssh \
             -i ~/.ssh/familyhub_deploy -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/familyhub_known_hosts \
             "$VPS_USER@$VPS_HOST" docker load
@@ -67,11 +125,35 @@ jobs:
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
+          DEPLOY_SHA: ${{ steps.revision.outputs.sha }}
         run: |
           ssh -i ~/.ssh/familyhub_deploy -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/familyhub_known_hosts \
             "$VPS_USER@$VPS_HOST" \
-            "cd /opt/familyhub && export IMAGE_TAG=$GITHUB_SHA && \
+            "cd /opt/familyhub && export IMAGE_TAG=$DEPLOY_SHA && \
             docker compose --env-file .env.production -f docker-compose.production.yml up -d --wait --wait-timeout 120 postgres && \
             docker compose --env-file .env.production -f docker-compose.production.yml run --rm --no-deps backend alembic upgrade head && \
             docker compose --env-file .env.production -f docker-compose.production.yml up -d --wait --wait-timeout 120"
+
+      - name: Verify running backend image and database
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          DEPLOY_SHA: ${{ steps.revision.outputs.sha }}
+        run: |
+          ssh -i ~/.ssh/familyhub_deploy -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/familyhub_known_hosts \
+            "$VPS_USER@$VPS_HOST" "IMAGE_TAG=$DEPLOY_SHA bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd /opt/familyhub
+          container=$(docker compose --env-file .env.production -f docker-compose.production.yml ps -q backend)
+          test -n "$container"
+          test "$(docker inspect --format '{{.Config.Image}}' "$container")" = "familyhub-backend:$IMAGE_TAG"
+          docker compose --env-file .env.production -f docker-compose.production.yml \
+            exec -T postgres pg_isready -U familyhub -d familyhub
+          REMOTE
+
+      - name: Verify public backend
+        env:
+          PIV_URL: ${{ vars.BACKEND_PIV_URL }}
+        run: node .deployment-tools/scripts/deploy/piv.mjs backend

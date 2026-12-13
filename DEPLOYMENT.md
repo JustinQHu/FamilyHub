@@ -11,14 +11,65 @@ Browser → Cloudflare Worker → /api/* → VPS Nginx → FastAPI → PostgreSQ
 
 ## Backend: GitHub Actions → Vultr
 
-The [backend workflow](.github/workflows/deploy-backend.yml) runs only when
-manually started. It checks out the selected revision, runs the full backend
-test suite, builds an image tagged with the commit SHA, transfers it to the VPS
-over SSH, waits for PostgreSQL, runs Alembic migrations in a one-off container,
-and then starts the backend with
+The [backend workflow](.github/workflows/deploy-backend.yml) can be started
+manually or called by the automatic production workflow. It checks out the
+selected revision, runs the backend tests, builds an image tagged with the
+commit SHA, backs up the running PostgreSQL database on the VPS, verifies the
+backup archive, transfers the image over SSH, runs Alembic migrations in a
+one-off container, and then starts the backend with
 [production Compose](src/backend/docker-compose.production.yml). Compose waits
 for PostgreSQL and `/api/health`. Tests must pass before deployment begins; a
 failed migration prevents replacement of the backend container.
+
+## Automatic production deployment
+
+The [production workflow](.github/workflows/deploy-production.yml) runs after
+a pull request is merged into `main`. It compares the trusted `main` revision
+against the last successful automatic run and deploys the changed backend,
+SPA/Worker, or both. Renames are considered on both sides. Unknown changes
+are treated as affecting both components; normally documentation-only changes
+do not deploy. The first run, a previous failed or cancelled run, a manual deployment
+since the last automatic run, or an unreliable baseline triggers both
+deployments. An active or queued manual deployment blocks the automatic run:
+wait for it to finish and re-run the automatic workflow. Avoid starting manual
+deployments while an automatic run is in progress.
+
+Automatic runs queue rather than canceling earlier runs (up to 100 pending
+runs). If `main` advances
+before a run selects its revision, that run fails rather than deploying with
+outdated workflow logic; the newer merged PR's run deploys the latest revision.
+When both components change, the backend deploys and passes verification before
+the SPA deploys. Migrations must remain compatible with the existing SPA.
+
+Set these **repository variables** before running either manual or automatic
+deployment:
+
+| Variable | Value |
+|---|---|
+| `BACKEND_PIV_URL` | Public HTTPS backend origin, for example `https://api.familyhub.justinhu.org` |
+| `SPA_PIV_URL` | Public HTTPS Worker origin, for example `https://YOUR_WORKER.workers.dev` |
+
+Use origins without credentials, paths, query strings, or trailing route
+segments. A missing or invalid variable stops deployment before changes are
+made. Also configure the existing backend environment secrets and Cloudflare
+repository credentials described below. The automatic workflow needs Actions
+read access, and its release job needs `contents: write`; repository Actions
+settings and any `production` environment approvals must allow these.
+
+After deployment, backend PIV checks the running image SHA, PostgreSQL
+readiness, public health response and API-key enforcement. SPA PIV checks the
+deployed SHA, HTML routes, JavaScript asset, health proxy and anonymous
+account response through the Worker. These are non-mutating smoke checks, not
+full login, email, database restore, or application end-to-end tests.
+
+[`APP_VERSION`](APP_VERSION) is the manually maintained release version.
+Update it to a new `major.minor.patch` value when a new release is wanted.
+After every required deployment and PIV succeeds, the workflow creates a tag
+and GitHub release for that version at the deployed commit. An existing
+release is skipped, as before; an existing tag without a release must point to
+that commit or the release job fails. No release is created when no component
+requires deployment or when deployment/PIV fails. Manual deployments do not
+create releases.
 
 **Existing deployments upgrading to backend API-key protection:** configure
 the same new key in the VPS and Cloudflare first. Deploy the updated Worker
@@ -276,8 +327,15 @@ Only deploy trusted branches or tags: their code runs on the VPS.
 In GitHub, open **Actions → Deploy backend to Vultr → Run workflow**, select a
 branch, and start the workflow. A tag can also be selected with
 `gh workflow run deploy-backend.yml --ref <tag>`. Review the run and record the
-deployed commit SHA for maintenance and rollback. Pushes do not automatically
-deploy.
+deployed commit SHA for maintenance and rollback. Merged PRs also deploy
+automatically as described above; ordinary direct pushes do not trigger this
+workflow.
+
+For a genuinely new installation only, verify there is no existing production
+database, Compose file, or database volume and select the `bootstrap` input
+when manually starting the workflow. This explicitly skips the pre-deployment
+backup; automatic runs never use it. If an existing database or Compose
+configuration is present, do not use bootstrap.
 
 On the VPS, check the services using that SHA:
 
@@ -342,8 +400,13 @@ Set the Cloudflare Worker's
 
 ### Updates, backups, and rollback
 
-Back up the database before each deployment and test restores separately. Run
-the workflow again for each backend update. Production disables migration on
+Before each non-bootstrap backend deployment the workflow saves a custom-format
+PostgreSQL dump under `/opt/familyhub/backups/`, checks that its archive table
+of contents is readable, and stops before migration if the backup fails. Files
+are private to the deployment user and retained until an operator removes them.
+Monitor disk space, copy backups to secure offsite storage, and test restores
+separately; archive inspection is not a restore test. The dump is a snapshot
+and does not include writes made after it starts. Production disables migration on
 application startup: the workflow runs `alembic upgrade head` once before
 replacing the backend. A PostgreSQL advisory lock serializes migration runners.
 The old backend can continue serving requests during migration, so revisions
@@ -392,8 +455,8 @@ separately. Never use `docker compose down -v` on production data.
 ## Frontend: Cloudflare Workers
 
 The [Cloudflare workflow](.github/workflows/deploy-cloudflare-workers.yml)
-deploys the **live production Worker** only when manually started; pushes do
-not deploy, and this workflow does not create previews or GitHub releases.
+deploys the **live production Worker** manually or when called after a merged
+PR. It does not create previews. The automatic parent workflow creates releases.
 It installs the SPA dependencies, tests the backend proxy, builds the SPA and
 Functions, and deploys the Worker. It does not currently run the entire
 frontend suite: several older tests need their imports updated after the
@@ -431,6 +494,8 @@ In the GitHub repository, open **Settings → Secrets and variables → Actions*
    containing the Cloudflare API token.
 2. Under **Variables**, add a repository variable named
    `CLOUDFLARE_ACCOUNT_ID` containing the account ID.
+3. Add the `BACKEND_PIV_URL` and `SPA_PIV_URL` repository variables described
+   in [Automatic production deployment](#automatic-production-deployment).
 
 The workflow reads repository-level values; the backend's `production`
 environment secrets are separate. Do not paste the token into logs, source

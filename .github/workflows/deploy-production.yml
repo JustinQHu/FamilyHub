@@ -1,0 +1,113 @@
+name: Deploy merged changes to production
+
+on:
+  pull_request_target:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: automatic-production
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  changes:
+    name: Determine deployment targets
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.detect.outputs.sha }}
+      version: ${{ steps.detect.outputs.version }}
+      backend: ${{ steps.detect.outputs.backend }}
+      spa: ${{ steps.detect.outputs.spa }}
+    steps:
+      - name: Check out trusted main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Detect deployment targets
+        id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$MERGE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          git fetch origin main
+          sha=$(git rev-parse origin/main)
+          git merge-base --is-ancestor "$MERGE_SHA" "$sha"
+          if [[ "$MERGE_SHA" != "$sha" ]]; then
+            echo "Main advanced after this merge; the newer merge run must deploy the latest revision." >&2
+            exit 1
+          fi
+          git checkout --detach "$sha"
+          version=$(cat APP_VERSION)
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GH_REPO/actions/workflows/deploy-production.yml/runs?event=pull_request_target&status=completed&per_page=100" --jq '.workflow_runs' > "$RUNNER_TEMP/automatic.json"
+          gh api "repos/$GH_REPO/actions/workflows/deploy-backend.yml/runs?event=workflow_dispatch&per_page=100" --jq '.workflow_runs' > "$RUNNER_TEMP/backend.json"
+          gh api "repos/$GH_REPO/actions/workflows/deploy-cloudflare-workers.yml/runs?event=workflow_dispatch&per_page=100" --jq '.workflow_runs' > "$RUNNER_TEMP/spa.json"
+          previous_id=$(jq -r 'sort_by(.updated_at) | last | .id // empty' "$RUNNER_TEMP/automatic.json")
+          if [[ -n "$previous_id" ]]; then
+            [[ "$previous_id" =~ ^[0-9]+$ ]]
+            gh api "repos/$GH_REPO/actions/runs/$previous_id/jobs?per_page=100" --jq '.jobs' > "$RUNNER_TEMP/jobs.json"
+          else
+            echo '[]' > "$RUNNER_TEMP/jobs.json"
+          fi
+          previous=$(node scripts/deploy/recovery.mjs "$RUNNER_TEMP/automatic.json" "$RUNNER_TEMP/backend.json" "$RUNNER_TEMP/spa.json" "$RUNNER_TEMP/jobs.json")
+          if [[ "$previous" == "recover" ]] || ! git merge-base --is-ancestor "$previous" "$sha"; then
+            echo "Deploying both components: no reliable successful deployment baseline."
+            printf 'backend=true\nspa=true\n' >> "$GITHUB_OUTPUT"
+          else
+            git diff --name-only --no-renames -z "$previous" "$sha" > "$RUNNER_TEMP/changed-files"
+            node scripts/deploy/changes.mjs "$RUNNER_TEMP/changed-files" >> "$GITHUB_OUTPUT"
+          fi
+
+  backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    uses: ./.github/workflows/deploy-backend.yml
+    with:
+      ref: ${{ needs.changes.outputs.sha }}
+    secrets: inherit
+
+  spa:
+    needs: [changes, backend]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.spa == 'true' && (needs.backend.result == 'success' || needs.backend.result == 'skipped') }}
+    uses: ./.github/workflows/deploy-cloudflare-workers.yml
+    with:
+      ref: ${{ needs.changes.outputs.sha }}
+    secrets: inherit
+
+  release:
+    needs: [changes, backend, spa]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.backend == 'true' || needs.changes.outputs.spa == 'true') && (needs.backend.result == 'success' || (needs.changes.outputs.backend == 'false' && needs.backend.result == 'skipped')) && (needs.spa.result == 'success' || (needs.changes.outputs.spa == 'false' && needs.spa.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out deployed revision and tags
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.changes.outputs.sha }}
+          fetch-depth: 0
+      - name: Create release if version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APP_VERSION: ${{ needs.changes.outputs.version }}
+          DEPLOY_SHA: ${{ needs.changes.outputs.sha }}
+        run: bash scripts/deploy/release.sh

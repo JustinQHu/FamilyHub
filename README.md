@@ -7,6 +7,7 @@ FamilyHub is a platform where families add apps to their Family Space. Its app c
 **Production Deployment**:
 - 🌍 **Frontend**: Cloudflare Worker with static assets and Functions
 - 🖥️ **Backend**: Vultr VPS with PostgreSQL and Nginx
+- 🚀 **Automation**: Merged PRs trigger change-aware deployments, post-deployment checks, and versioned releases; see [deployment setup](DEPLOYMENT.md#automatic-production-deployment)
 
 It supports **multi-tenant email authentication** with family management and invitations:
 
