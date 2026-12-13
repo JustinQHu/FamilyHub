@@ -23,9 +23,16 @@ failed migration prevents replacement of the backend container.
 
 ## Automatic production deployment
 
-The [production workflow](.github/workflows/deploy-production.yml) runs after
-a pull request is merged into `main`. It compares the trusted `main` revision
-against the last successful automatic run and deploys the changed backend,
+The [production workflow](.github/workflows/deploy-production.yml) runs on a
+push to `main` and proceeds only when the pushed commit is the merge commit of
+a pull request merged into `main`. It retries the GitHub pull-request lookup
+for 25 seconds to allow the merge association to appear; other pushes are
+skipped. If a merged PR is not recognized in that window, run it manually.
+It can also be started manually from the `main` branch via **Actions → Deploy
+merged changes to production → Run workflow** or
+`gh workflow run deploy-production.yml --ref main`. Both triggers compare the
+trusted `main` revision against the last successful production-workflow run and
+deploy the changed backend,
 SPA/Worker, or both. Renames are considered on both sides. Unknown changes
 are treated as affecting both components; normally documentation-only changes
 do not deploy. The first run, a previous failed or cancelled run, a manual deployment
@@ -38,6 +45,7 @@ Automatic runs queue rather than canceling earlier runs (up to 100 pending
 runs). If `main` advances
 before a run selects its revision, that run fails rather than deploying with
 outdated workflow logic; the newer merged PR's run deploys the latest revision.
+If the newer push was not a PR merge, start the workflow manually on `main`.
 When both components change, the backend deploys and passes verification before
 the SPA deploys. Migrations must remain compatible with the existing SPA.
 
@@ -54,7 +62,8 @@ segments. A missing or invalid variable stops deployment before changes are
 made. Also configure the existing backend environment secrets and Cloudflare
 repository credentials described below. The automatic workflow needs Actions
 read access, and its release job needs `contents: write`; repository Actions
-settings and any `production` environment approvals must allow these.
+settings and any `production` environment approvals must allow these. Push
+trigger verification also requires pull requests read access.
 
 After deployment, backend PIV checks the running image SHA, PostgreSQL
 readiness, public health response and API-key enforcement. SPA PIV checks the
@@ -68,8 +77,9 @@ After every required deployment and PIV succeeds, the workflow creates a tag
 and GitHub release for that version at the deployed commit. An existing
 release is skipped, as before; an existing tag without a release must point to
 that commit or the release job fails. No release is created when no component
-requires deployment or when deployment/PIV fails. Manual deployments do not
-create releases.
+requires deployment or when deployment/PIV fails. Manually running the
+production workflow follows the same release rules; running an individual
+backend or SPA workflow manually does not create a release.
 
 **Existing deployments upgrading to backend API-key protection:** configure
 the same new key in the VPS and Cloudflare first. Deploy the updated Worker

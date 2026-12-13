@@ -2,6 +2,20 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { classifyChanges } from '../../scripts/deploy/changes.mjs'
 import { deploymentBaseline } from '../../scripts/deploy/recovery.mjs'
+import { isMergedPullRequest } from '../../scripts/deploy/merged-pr.mjs'
+
+test('only accepts the merge commit of a PR merged into main', () => {
+  const sha = 'a'.repeat(40)
+  const merged = { state: 'closed', merged_at: '2026-01-01T00:00:00Z', base: { ref: 'main' }, merge_commit_sha: sha }
+  assert.equal(isMergedPullRequest([[], [merged]], sha), true)
+  assert.equal(isMergedPullRequest([[]], sha), false)
+  assert.equal(isMergedPullRequest([[{ ...merged, state: 'open' }]], sha), false)
+  assert.equal(isMergedPullRequest([[{ ...merged, merged_at: null }]], sha), false)
+  assert.equal(isMergedPullRequest([[{ ...merged, base: { ref: 'other' } }]], sha), false)
+  assert.equal(isMergedPullRequest([[{ ...merged, merge_commit_sha: 'b'.repeat(40) }]], sha), false)
+  assert.throws(() => isMergedPullRequest({}, sha), /Invalid pull request lookup/)
+  assert.throws(() => isMergedPullRequest([[{}]], sha), /Invalid pull request lookup/)
+})
 
 test('selects backend, SPA, both, or neither based on changes', () => {
   assert.deepEqual(classifyChanges(['src/backend/app/main.py']), { backend: true, spa: false })
