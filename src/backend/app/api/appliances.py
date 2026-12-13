@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.activity import record_family_event
 from app.schemas import ApplianceResponse, ApplianceToggle
 from app.models import Appliance, FamilyAppliance, FamilyMembership
 from app.depends import get_current_user, get_current_family, require_family_owner
@@ -141,6 +142,7 @@ async def toggle_appliance(
             family_appliance.enabled = toggle.enabled
             family_appliance.enabled_at = datetime.utcnow()
         
+        record_family_event(db, family.id, user.id, "appliance.toggled", appliance_id, notification_kind="family")
         db.commit()
         db.refresh(family_appliance)
         

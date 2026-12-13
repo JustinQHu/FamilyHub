@@ -105,6 +105,13 @@ function updateAppAccess(updated) {
   if (index !== -1) apps.value.splice(index, 1, updated)
 }
 
+function updateFamilySettings(updated) {
+  if (!account.value?.activeFamily) return
+  account.value.activeFamily.name = updated.name
+  const family = account.value.families.find(item => item.id === account.value.activeFamily.id)
+  if (family) family.name = updated.name
+}
+
 async function refreshAccess() {
   if (checkingAccess || mode.value !== 'accounts' || !account.value?.activeFamily) return
   checkingAccess = true
@@ -173,7 +180,7 @@ onUnmounted(() => {
   <LandingPage v-else-if="currentPage === 'landing'" :account="account" />
   <AuthPage v-else-if="currentPage === 'login' || currentPage === 'register'" :key="currentPage" :mode="currentPage" />
   <div v-else-if="currentPage === 'app' && !hasFamily" class="solo">
-    <ProfileMenu class="top-profile" :account="account" :busy="busy" :unsynced="status === 'error'" @logout="logout" />
+    <ProfileMenu class="top-profile" :account="account" :busy="busy" :unsynced="status === 'error'" @logout="logout" @family-updated="updateFamilySettings" />
     <p v-if="accessNotice" class="access-notice" role="alert">{{ accessNotice }}</p>
     <AppHome :account="account" :busy="busy" :unsynced="status === 'error'" />
   </div>
@@ -217,13 +224,13 @@ onUnmounted(() => {
     </aside>
     </div>
     <div class="content">
-      <ProfileMenu v-if="mode === 'accounts'" class="top-profile" :account="account" :busy="busy" :unsynced="status === 'error'" @logout="logout" />
+      <ProfileMenu v-if="mode === 'accounts'" class="top-profile" :account="account" :busy="busy" :unsynced="status === 'error'" @logout="logout" @family-updated="updateFamilySettings" />
       <p v-if="accessNotice" class="access-notice" role="alert">{{ accessNotice }}</p>
       <AppHome v-if="currentPage === 'app' && mode === 'accounts'" :account="account"
         :apps="apps" :busy="busy" :unsynced="status === 'error'" @navigate="navigate" @access-updated="updateAppAccess" />
       <AppStore v-if="currentPage === 'store'" :is-owner="account?.activeFamily?.role === 'owner'" />
       <PlannerPage v-if="currentPage === 'planner'" :sync="sync" :app-name="currentApp?.name || ''"
-        :can-manage="mode === 'legacy' || account?.activeFamily?.role === 'owner'" />
+        :can-manage="mode === 'legacy' || account?.activeFamily?.role === 'owner'" :show-stats="mode === 'accounts'" :app-id="currentApp?.id || ''" />
       <SleepPage v-if="mode === 'legacy' || currentApp?.template === 'sound-space'" v-show="currentPage === 'sleep'"
         :app-id="currentApp?.id || ''" :app-name="currentApp?.name || ''" :legacy-settings="currentApp?.legacySoundSettings || false" />
     </div>

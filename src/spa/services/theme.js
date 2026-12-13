@@ -15,6 +15,10 @@ export function applyTheme(value = theme.value) {
 }
 
 export function toggleTheme() {
-  applyTheme(theme.value === 'dark' ? 'light' : 'dark')
+  setTheme(theme.value === 'dark' ? 'light' : 'dark')
+}
+
+export function setTheme(value) {
+  applyTheme(value)
   localStorage.setItem(KEY, theme.value)
 }

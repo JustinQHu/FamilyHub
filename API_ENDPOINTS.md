@@ -18,6 +18,23 @@ the user's session cookie.
 - `POST /api/account/create-family` - Create new family
 - `POST /api/account/invite-member` - Invite user to family
 - `POST /api/account/join-family` - Accept family invitation
+- `POST /api/account/switch-family` - Select active family for this session
+
+### Settings, audit, and notifications
+- `GET /api/settings/user` - Current account preferences; unset language/theme are `null`
+- `PUT /api/settings/user` - Update any of `locale` (`en`/`zh`), `theme` (`light`/`dark`), `familyNotifications`, `plannerNotifications`
+- `GET /api/family/settings` - Active family name and IANA timezone (defaults to UTC)
+- `PUT /api/family/settings` - Update name and timezone (owner only)
+- `GET /api/family/audit?limit=50&offset=0` - Active-family audit events (owner only)
+- `GET /api/family/notifications?limit=50&offset=0` - Current user's visible active-family notifications
+- `GET /api/family/notifications/unread-count` - Count unread visible notifications
+- `POST /api/family/notifications/{id}/read` - Mark a visible notification read
+
+Audit and notification pages accept limits from 1 to 100. Events are created
+with their corresponding mutation, not backfilled. Notifications are delivered
+to other eligible family members according to their preferences at event time;
+app-linked notifications are hidden if access is revoked. Records omit activity
+descriptions and invitation email addresses.
 
 ### Legacy family-wide planner
 - These endpoints are owner-only in account mode and do not provide per-app isolation.
@@ -38,6 +55,12 @@ items; members with app access can create, complete and reset them.
 - `POST /api/planner/items/{id}/complete` - Mark complete
 - `POST /api/planner/items/{id}/reset` - Reset to pending
 - `DELETE /api/planner/items/{id}` - Delete item
+- `GET /api/planner/stats/summary` - Current items, popular items, and member completion counts
+- `GET /api/planner/history?limit=50&offset=0` - Paginated completion history
+
+Statistics and history use the same `app_id` selection and authorization as
+planner items. Deleting an item removes its completion history and counts.
+History accepts limits from 1 to 100; timestamps are UTC.
 
 ### App Store and Family Apps
 - `GET /api/app-catalog` - List available app templates (requires a family session)
@@ -79,7 +102,7 @@ backup guidance before applying migrations.
 ### Account & Family Management
 
 - `GET /api/account` - Get current user and families
-- `POST /api/account` - Create family, manage account actions
+- `POST /api/account/create-family`, `/switch-family`, `/invite-member`, `/join-family` - Manage families
 
 ### Planner
 
@@ -93,18 +116,3 @@ backup guidance before applying migrations.
 - `POST /api/family/appliances/{id}/toggle` - Toggle appliance status
 
 Local auto-generated API documentation is available at http://localhost:5173/docs.
-
-## 📈 API Summary
-
-**Total Endpoints**: 20 implemented and tested  
-**Total Tests**: 75 passing ✅  
-**Code Added**: ~2,200 lines (models, endpoints, tests)
-
-| Component | Phase | Endpoints | Tests | Status |
-|-----------|-------|-----------|-------|--------|
-| Authentication | 2 | 3 | 10 | ✅ Complete |
-| Account Management | 2 | 4 | 9 | ✅ Complete |
-| Planner (Basic) | 2 | 2 | 8 | ✅ Complete |
-| Appliances | 2 | 4 | 4 | ✅ Complete |
-| **Planner Items (Advanced)** | **3.1** | **7** | **25** | **✅ Complete** |
-| Statistics | 3.2 | — | — | 🔮 Planned |

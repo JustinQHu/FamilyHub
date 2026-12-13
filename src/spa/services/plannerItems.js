@@ -96,7 +96,8 @@ export async function deletePlannerItem(itemId) {
  * @returns {Promise<Object>} Statistics including completion rate, popular items, etc.
  */
 export async function getPlannerStatsSummary() {
-  return apiClient.get('/api/planner/stats/summary')
+  const query = plannerAppId ? `?app_id=${encodeURIComponent(plannerAppId)}` : ''
+  return apiClient.get(`/api/planner/stats/summary${query}`)
 }
 
 /**
@@ -125,6 +126,7 @@ export async function getMemberStats() {
  */
 export async function getActivityHistory(limit = 50, offset = 0, statusFilter = null) {
   const params = new URLSearchParams()
+  if (plannerAppId) params.append('app_id', plannerAppId)
   params.append('limit', limit)
   params.append('offset', offset)
   if (statusFilter) {

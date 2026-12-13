@@ -16,6 +16,7 @@ It supports **multi-tenant email authentication** with family management and inv
 - **App Store**: Owners can add multiple named instances of each app template
 - **App Access**: Owners choose all members or selected members for each app instance
 - **Account Management**: Users can manage account, families, and invitations
+- **Settings and Activity**: Family timezone, account preferences, in-app notifications, owner-only audit log, and planner statistics
 - **Sound Space Settings**: Stored locally in browser (not synced)
 
 ## 📚 Documentation
@@ -65,11 +66,11 @@ The public landing page (`/`) introduces FamilyHub (About, Team, Pricing) and li
 
 ### Navigation & Profile Menu
 
-The left nav is a collapsed icon rail that expands over the page on mouse hover or keyboard focus (always expanded as a top bar on narrow screens). It links to Family Space and the App Store. Installed apps appear as cards in Family Space, not in the navigation. The profile chip at the top right opens a popover with account info, switch family (2+ families), create another family, invite members (family owners), a dark/light mode toggle, and Log out.
+The left nav is a collapsed icon rail that expands over the page on mouse hover or keyboard focus (always expanded as a top bar on narrow screens). It links to Family Space and the App Store. Installed apps appear as cards in Family Space, not in the navigation. The profile chip opens family actions, settings, notifications, language and theme controls, and the owner-only audit log.
 
 ### Internationalization
 
-The SPA supports English and Chinese (中文). Choose a language from the profile popover; the choice is saved in the browser (`familyhub-lang`) and defaults to the browser language. Strings live in `src/spa/services/locales/en.js` and `zh.js`, and components use `t('key', { params })` from `services/i18n.js`. To add a language, add a locale file, register it in `i18n.js`, and add it to `LANGUAGES`. Server error messages are not translated yet.
+The SPA supports English and Chinese (中文). Account language and theme choices are saved to the account and synced across devices; until set, the browser's existing preferences apply. Legacy mode keeps browser-local preferences. Strings live in `src/spa/services/locales/en.js` and `zh.js`, and components use `t('key', { params })` from `services/i18n.js`. To add a language, add a locale file, register it in `i18n.js`, and add it to `LANGUAGES`. Server error messages are not translated yet.
 
 ### Family Management
 
@@ -81,6 +82,9 @@ The SPA supports English and Chinese (中文). Choose a language from the profil
 - Switch between families you are a member of
 - Accept/reject family invitations
 - Sound Space settings remain local to your browser (not shared)
+- Owners can update the family name and IANA timezone in Settings. All members can view them and choose whether to receive family/app and planner in-app notifications.
+- The profile menu shows notifications and lets recipients mark them read. Events are scoped to the active family, and notifications for an app are hidden if access is revoked. Notification preferences apply to new events.
+- Owners can review a paginated audit log of membership, app access, planner, appliance, and family-settings changes. Audit records omit activity descriptions and invitation email addresses and start from deployment, not historical events.
 
 ### Application Pages
 
@@ -103,6 +107,7 @@ Direct visits and refreshes work at each URL. Existing `/planner/` and `/sleep/`
 - Mark the selected activity completed, view completion counts, and move activities back to the pending list
 - Synchronize the planner through the FastAPI backend in real-time
 - Each planner instance is isolated; members see only activities in their active Family Space and selected planner
+- Open **Statistics and activity history** to see popular items, member completion counts, and paginated completions in the family's timezone. Deleting an item also deletes its completion history and removes it from these statistics.
 
 ### Sound Space
 
@@ -390,18 +395,15 @@ before changing a production schema.
 - Auth: email-code registration (email → code → name + password) and password login with session cookies
 - Accounts and families (create, invite, join), planner sync with revision control, appliances
 - Planner items CRUD with completion history (Phase 3 Sprint 1)
+- Family and user settings, in-app notifications, owner audit log, and per-planner statistics and activity history
 - App Store and owner-managed, family-scoped app instances
 - Vue SPA integrated with the API (Pinia stores, login/register UI)
 - Cloudflare Worker Functions proxy (`/api` → FastAPI) and Vite dev proxy
 
 ### 🔮 Planned
 
-**Phase 3 Sprint 2-6** (remaining sprints):
-- [ ] Statistics & Activity History (most popular items, activity feed, member stats)
+**Future ideas**:
 - [ ] Advanced Appliances (categories, favorites, ratings)
-- [ ] RBAC Enhancement (Owner/Manager/Member/Viewer roles)
-- [ ] Audit Logging (track significant actions)
-- [ ] Family & User Settings (preferences, notifications)
 
 ## 🚦 Getting Help
 
@@ -431,4 +433,4 @@ For issues, questions, or feature requests, please use the GitHub issue tracker.
 
 ---
 
-**Status**: App Store and family app instances are available alongside the Phase 3 Sprint 1 planner.
+**Status**: Family settings, notifications, audit history, and planner statistics are available in account mode.

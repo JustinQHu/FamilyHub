@@ -173,6 +173,45 @@ class FamilyAppAccess(Base):
     membership_id = Column(String(36), ForeignKey("family_memberships.id", ondelete="CASCADE"), primary_key=True)
 
 
+class FamilySettings(Base):
+    __tablename__ = "family_settings"
+
+    family_id = Column(String(36), ForeignKey("families.id"), primary_key=True)
+    timezone = Column(String(100), nullable=False, default="UTC")
+
+
+class UserPreferences(Base):
+    __tablename__ = "user_preferences"
+
+    user_id = Column(String(36), ForeignKey("users.id"), primary_key=True)
+    locale = Column(String(10), nullable=True)
+    theme = Column(String(10), nullable=True)
+    family_notifications = Column(Boolean, nullable=False, default=True)
+    planner_notifications = Column(Boolean, nullable=False, default=True)
+
+
+class FamilyAuditLog(Base):
+    __tablename__ = "family_audit_logs"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    family_id = Column(String(36), ForeignKey("families.id"), nullable=False, index=True)
+    actor_id = Column(String(36), ForeignKey("users.id"), nullable=False)
+    app_id = Column(String(36), ForeignKey("family_apps.id"), nullable=True)
+    action = Column(String(40), nullable=False)
+    resource_id = Column(String(36), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    __table_args__ = (UniqueConstraint("event_id", "user_id", name="unique_notification_event_user"),)
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    event_id = Column(String(36), ForeignKey("family_audit_logs.id"), nullable=False)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    read_at = Column(DateTime, nullable=True)
+
+
 class PlannerItem(Base):
     __tablename__ = "planner_items"
 
