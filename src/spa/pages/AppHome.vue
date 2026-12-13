@@ -5,6 +5,7 @@ import { t } from '../services/i18n.js'
 
 const props = defineProps({
   account: { type: Object, required: true },
+  apps: { type: Array, default: () => [] },
   busy: { type: Boolean, default: false },
   unsynced: { type: Boolean, default: false }
 })
@@ -47,14 +48,11 @@ function signOut() {
     </header>
 
     <section v-if="account.activeFamily" class="tiles" :aria-label="t('home.tools')">
-      <a class="tile" href="/planner/" @click="$emit('navigate', $event, '/planner/')">
-        <strong>{{ t('nav.planner') }}</strong>
-        <span>{{ t('home.plannerDesc') }}</span>
+      <a v-for="app in apps" :key="app.id" class="tile" :href="`/apps/${encodeURIComponent(app.id)}`">
+        <strong>{{ app.name }}</strong>
+        <span>{{ t(app.template === 'activity-planner' ? 'home.plannerDesc' : 'home.soundDesc') }}</span>
       </a>
-      <a class="tile" href="/sleep/" @click="$emit('navigate', $event, '/sleep/')">
-        <strong>{{ t('nav.sound') }}</strong>
-        <span>{{ t('home.soundDesc') }}</span>
-      </a>
+      <p v-if="!apps.length">{{ t('home.emptyApps') }}</p>
     </section>
 
     <section v-if="account.invitations?.length" class="card invites" aria-labelledby="invites-heading">

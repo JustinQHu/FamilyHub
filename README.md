@@ -1,18 +1,18 @@
 # FamilyHub
 
-FamilyHub is a modern web application with two core features: **Activity Planner**, a shared activity picker, and **Sound Space**, a device-local background-noise player for focus, relaxation, and sleep.
+FamilyHub is a platform where families add apps to their Family Space. Its app catalog currently offers **Activity Planner**, a shared activity picker, and **Sound Space**, a device-local background-noise player.
 
 **Architecture**: A Cloudflare Worker serves the Vue.js SPA and proxies API requests to a FastAPI backend.
 
 **Production Deployment**:
 - 🌍 **Frontend**: Cloudflare Worker with static assets and Functions
-- 🖥️ **Backend**: Vultr VPS ($6/month) with PostgreSQL and Nginx
-- 📊 **Total Cost**: Depends on Cloudflare usage, VPS plan, and domain
+- 🖥️ **Backend**: Vultr VPS with PostgreSQL and Nginx
 
 It supports **multi-tenant email authentication** with family management and invitations:
 
 - **Email Registration**: Verify email with a code, set a name and password, then create or join families
-- **Family Isolation**: Each family has isolated planner data
+- **Family Isolation**: Each Family Space and each planner instance has isolated data
+- **App Store**: Owners can add multiple named instances of each app template
 - **Account Management**: Users can manage account, families, and invitations
 - **Sound Space Settings**: Stored locally in browser (not synced)
 
@@ -37,14 +37,13 @@ It supports **multi-tenant email authentication** with family management and inv
 │   - Authentication (JWT/Cookie)  │
 │   - Account Management           │
 │   - Planner Sync                 │
-│   - Appliances Catalog           │
+│   - App Catalog & Instances      │
 └──────────────┬──────────────────┘
                │ SQL
 ┌──────────────▼──────────────────┐
 │   Database (SQLite/PostgreSQL)   │
 │   - Users, Families, Sessions    │
-│   - Planner State                │
-│   - Appliances                   │
+│   - App Instances & Planner Data │
 └─────────────────────────────────┘
 ```
 
@@ -64,7 +63,7 @@ The public landing page (`/`) introduces FamilyHub (About, Team, Pricing) and li
 
 ### Navigation & Profile Menu
 
-The left nav is a collapsed icon rail that expands over the page on mouse hover or keyboard focus (always expanded as a top bar on narrow screens). It has one item: the active family's name, linking to App Home, where the tool cards live. The profile chip at the top right opens a popover with account info, switch family (2+ families), create another family, invite members (family owners), a dark/light mode toggle, and Log out.
+The left nav is a collapsed icon rail that expands over the page on mouse hover or keyboard focus (always expanded as a top bar on narrow screens). It links to Family Space and the App Store. Installed apps appear as cards in Family Space, not in the navigation. The profile chip at the top right opens a popover with account info, switch family (2+ families), create another family, invite members (family owners), a dark/light mode toggle, and Log out.
 
 ### Internationalization
 
@@ -73,7 +72,8 @@ The SPA supports English and Chinese (中文). Choose a language from the profil
 ### Family Management
 
 - Create families and invite other users by email
-- Each family has its own Activity Planner with isolated data
+- New Family Spaces start empty. The owner can browse the App Store and add named app instances; members can open them.
+- A family can add multiple instances of a template; each Activity Planner has its own isolated data
 - Switch between families you are a member of
 - Accept/reject family invitations
 - Sound Space settings remain local to your browser (not shared)
@@ -84,11 +84,11 @@ The SPA supports English and Chinese (中文). Choose a language from the profil
 | --- | --- | --- |
 | Landing | `/` | Public intro (About, Team, Pricing) with Log in / Register entry points |
 | Log in / Register | `/login`, `/register` | Authentication pages |
-| App Home | `/app` | Family setup and entry cards for the tools |
-| Activity Planner | `/planner/` | Manage, choose, and track family activities. Protected by email login. |
-| Sound Space | `/sleep/` | Play background noise for focus, relaxation, or sleep. Protected by email login. |
+| App Home | `/app` | Family setup and entry cards for installed apps |
+| App Store | `/store` | Browse templates and, as owner, add named app instances |
+| App instance | `/apps/{id}` | Open an installed Activity Planner or Sound Space |
 
-Direct visits and refreshes work at each URL. The Vue app handles all client-side routing.
+Direct visits and refreshes work at each URL. Existing `/planner/` and `/sleep/` links open the corresponding app when the active space has exactly one instance of that type; otherwise they return to App Home.
 
 ### Activity Planner
 
@@ -98,7 +98,7 @@ Direct visits and refreshes work at each URL. The Vue app handles all client-sid
 - Spin an animated, weighted chooser that favors activities completed fewer times
 - Mark the selected activity completed, view completion counts, and move activities back to the pending list
 - Synchronize the planner through the FastAPI backend in real-time
-- Each family has an isolated planner; members see only their family's activities
+- Each planner instance is isolated; members see only activities in their active Family Space and selected planner
 
 ### Sound Space
 
@@ -106,100 +106,9 @@ Direct visits and refreshes work at each URL. The Vue app handles all client-sid
 2. Select **Start sound** to begin playback, or **Save settings** to keep the choices on this device.
 3. Volume changes made during playback are saved automatically.
 
-Sound can continue while switching between pages in FamilyHub, locking the screen, or switching families. It stops when you log out or close the app. Lock-screen media controls are available on supported devices.
+Sound can continue when visiting App Home or the App Store, or while locking the screen. Opening another app instance, switching families, logging out, or closing the app stops playback. Lock-screen media controls are available on supported devices.
 
-**Browser-local storage**: Settings are stored in the browser's local storage, not shared through the planner backend or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them.
-
-## 🚀 Local Development
-
-### Prerequisites
-
-- **Backend**: Python 3.11+ and pip
-- **Frontend**: Node.js 18+ and npm
-- **Database**: SQLite (included with Python) or PostgreSQL
-
-### Setup & Run
-
-```bash
-# Backend (terminal 1)
-cd src/backend
-bash setup-local.sh        # creates .env, venv, installs deps, initializes SQLite (familyhub.db)
-# Set BACKEND_API_KEY in .env to a random value from: openssl rand -hex 32
-source venv/bin/activate
-uvicorn app.main:app --reload
-
-# Frontend (terminal 2)
-cd src/spa
-npm install                # first time only
-read -rs BACKEND_API_KEY   # enter the same key used in the backend .env
-export BACKEND_API_KEY
-npm run dev
-```
-
-- Backend: http://localhost:8000 (`/api/health` is public)
-- Frontend: http://localhost:5173
-- Local interactive API docs: http://localhost:5173/docs (through Vite)
-
-The backend rejects every other HTTP path without `X-FamilyHub-API-Key`;
-the Vite server adds it without sending it to the browser. Do not prefix the
-key with `VITE_`, commit it, or reuse the production key locally. Direct API
-clients must send the header themselves.
-
-In development `EMAIL_PROVIDER=console` prints the registration verification code in the backend log.
-
-### Frontend-Backend Communication
-
-- **Frontend** (Vite dev server): http://localhost:5173 (or 5174 if the port is taken)
-- **Backend** (FastAPI): http://localhost:8000
-
-1. **Frontend**: the Vite dev server proxies `/api` → `http://localhost:8000` (`src/spa/vite.config.js`), adding `BACKEND_API_KEY` server-side. Leave `VITE_API_URL` unset (override the proxy target with `BACKEND_URL`).
-2. **Backend**: CORS origins are set in `src/backend/app/config.py`:
-   ```python
-   CORS_ORIGINS = [
-       "http://localhost:5173",
-       "http://localhost:5174",  # For port conflicts
-       "http://localhost:8000",
-   ]
-   ```
-
-### Database
-
-**Type**: SQLite (file-based) · **Location**: `src/backend/familyhub.db` · **Setup**: automatic (setup script) · **Tables**: 12 (one per model below)
-
-```bash
-cd src/backend
-
-# Reset: delete the file (recreated on server start)
-rm familyhub.db
-
-# Or reinitialize
-source venv/bin/activate
-python -c "from app.database import init_db; from app import models; init_db()"
-
-# Inspect
-sqlite3 familyhub.db ".tables"
-```
-
-### Common Commands
-
-```bash
-src/backend/venv/bin/python -m pytest tests/backend -q   # backend tests (repo root)
-
-cd src/backend && source venv/bin/activate
-uvicorn app.main:app --reload --port 8000                # backend dev server
-
-# In a separate terminal, export the matching BACKEND_API_KEY first:
-cd src/spa && npm run dev                                # frontend dev server
-```
-
-### Troubleshooting
-
-- **Port already in use**: the frontend tries the next port. For the backend: `uvicorn app.main:app --port 8001`
-- **Frontend can't connect**: check `curl http://localhost:8000/api/health`
-- **Virtual environment error**: run `bash setup-local.sh`, or `rm -rf venv && python -m venv venv`
-- **Database locked**: close other processes using it, or `rm familyhub.db` and reinitialize
-
----
+**Browser-local storage**: Settings are stored separately per Sound Space instance in the browser, not shared through the backend or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them. Existing spaces' original Sound Space can read the previous device-local settings.
 
 ## 📦 Project Structure
 
@@ -317,6 +226,7 @@ The FastAPI backend includes these SQLAlchemy ORM models:
 | `Family` | Family groups |
 | `FamilyMembership` | User-to-family roles (owner/member) |
 | `FamilyInvitation` | Pending family invitations |
+| `FamilyApp` | Named app instance belonging to a Family Space |
 | `FamilyPlanner` | Shared planner state per family |
 | `PlannerItem`, `PlannerItemCompletion` | Planner items and completion history |
 | `Appliance`, `FamilyAppliance` | Appliance catalog and per-family settings |
@@ -332,8 +242,6 @@ The FastAPI backend includes these SQLAlchemy ORM models:
 - ✅ **Environment Secrets**: All sensitive data externalized via .env
 
 ## 🛣️ Development Workflow
-
-See [Local Development](#-local-development) for setup.
 
 ### Making API Changes
 
@@ -368,6 +276,7 @@ before changing a production schema.
 - Auth: email-code registration (email → code → name + password) and password login with session cookies
 - Accounts and families (create, invite, join), planner sync with revision control, appliances
 - Planner items CRUD with completion history (Phase 3 Sprint 1)
+- App Store and owner-managed, family-scoped app instances
 - Vue SPA integrated with the API (Pinia stores, login/register UI)
 - Cloudflare Worker Functions proxy (`/api` → FastAPI) and Vite dev proxy
 
@@ -386,7 +295,7 @@ before changing a production schema.
 
 - **API Docs**: [API_ENDPOINTS.md](API_ENDPOINTS.md) / http://localhost:5173/docs (local Swagger UI through Vite)
 - **Deployment**: [DEPLOYMENT.md](DEPLOYMENT.md)
-- **Troubleshooting**: see [Local Development](#-local-development)
+- **Troubleshooting**: see [DEPLOYMENT.md](DEPLOYMENT.md)
 - **Code Structure**: See [Project Structure](#-project-structure) section
 - **Database**: See [Database Models](#-database-models) section
 - **Configuration**: See [Configuration](#-configuration) section
@@ -408,5 +317,4 @@ For issues, questions, or feature requests, please use the GitHub issue tracker.
 
 ---
 
-**Status**: Phase 3 Sprint 1 complete. Backend: 24 route handlers, 82 passing tests (2 known appliance test failures).  
-**Next**: Phase 3 Sprint 2 (Statistics & Activity History)
+**Status**: App Store and family app instances are available alongside the Phase 3 Sprint 1 planner.

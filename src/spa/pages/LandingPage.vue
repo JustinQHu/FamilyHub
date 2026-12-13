@@ -19,6 +19,7 @@ const plans = computed(() => [{
       <a class="brand" href="/"><span>F</span> FamilyHub</a>
       <nav :aria-label="t('landing.siteNav')">
         <a href="#about">{{ t('landing.about') }}</a>
+        <a href="#apps">{{ t('landing.apps') }}</a>
         <a href="#team">{{ t('landing.team') }}</a>
         <a href="#pricing">{{ t('landing.pricing') }}</a>
       </nav>
@@ -43,9 +44,17 @@ const plans = computed(() => [{
       <section id="about" aria-labelledby="about-heading">
         <h2 id="about-heading">{{ t('landing.aboutTitle') }}</h2>
         <div class="grid">
+          <article><strong>{{ t('landing.spaceTitle') }}</strong><span>{{ t('landing.spaceDesc') }}</span></article>
+          <article><strong>{{ t('landing.catalogTitle') }}</strong><span>{{ t('landing.catalogDesc') }}</span></article>
+          <article><strong>{{ t('landing.instancesTitle') }}</strong><span>{{ t('landing.instancesDesc') }}</span></article>
+        </div>
+      </section>
+
+      <section id="apps" aria-labelledby="apps-heading">
+        <h2 id="apps-heading">{{ t('landing.appsTitle') }}</h2>
+        <div class="grid">
           <article><strong>{{ t('nav.planner') }}</strong><span>{{ t('landing.plannerDesc') }}</span></article>
           <article><strong>{{ t('nav.sound') }}</strong><span>{{ t('landing.soundDesc') }}</span></article>
-          <article><strong>{{ t('landing.privateTitle') }}</strong><span>{{ t('landing.privateDesc') }}</span></article>
         </div>
       </section>
 

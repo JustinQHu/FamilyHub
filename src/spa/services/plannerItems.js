@@ -5,6 +5,17 @@
 
 import { apiClient } from './api.js'
 
+let plannerAppId = null
+
+export function setPlannerAppId(id) {
+  plannerAppId = id
+}
+
+function plannerUrl(path = '') {
+  const query = plannerAppId ? `?app_id=${encodeURIComponent(plannerAppId)}` : ''
+  return `/api/planner/items${path}${query}`
+}
+
 /**
  * Create a new planner item
  * @param {string} description - Item description
@@ -12,7 +23,7 @@ import { apiClient } from './api.js'
  * @returns {Promise<Object>} Created item details
  */
 export async function createPlannerItem(description, category = null) {
-  return apiClient.post('/api/planner/items', {
+  return apiClient.post(plannerUrl(), {
     description,
     category
   })
@@ -25,6 +36,7 @@ export async function createPlannerItem(description, category = null) {
  */
 export async function getPlannerItems(status = null) {
   const params = new URLSearchParams()
+  if (plannerAppId) params.append('app_id', plannerAppId)
   if (status) {
     params.append('status', status)
   }
@@ -39,7 +51,7 @@ export async function getPlannerItems(status = null) {
  * @returns {Promise<Object>} Item details with completion history
  */
 export async function getPlannerItem(itemId) {
-  return apiClient.get(`/api/planner/items/${itemId}`)
+  return apiClient.get(plannerUrl(`/${encodeURIComponent(itemId)}`))
 }
 
 /**
@@ -49,7 +61,7 @@ export async function getPlannerItem(itemId) {
  * @returns {Promise<Object>} Updated item details
  */
 export async function updatePlannerItem(itemId, updates) {
-  return apiClient.put(`/api/planner/items/${itemId}`, updates)
+  return apiClient.put(plannerUrl(`/${encodeURIComponent(itemId)}`), updates)
 }
 
 /**
@@ -58,7 +70,7 @@ export async function updatePlannerItem(itemId, updates) {
  * @returns {Promise<Object>} Updated item details
  */
 export async function completePlannerItem(itemId) {
-  return apiClient.post(`/api/planner/items/${itemId}/complete`, {})
+  return apiClient.post(plannerUrl(`/${encodeURIComponent(itemId)}/complete`), {})
 }
 
 /**
@@ -67,7 +79,7 @@ export async function completePlannerItem(itemId) {
  * @returns {Promise<Object>} Updated item details
  */
 export async function resetPlannerItem(itemId) {
-  return apiClient.post(`/api/planner/items/${itemId}/reset`, {})
+  return apiClient.post(plannerUrl(`/${encodeURIComponent(itemId)}/reset`), {})
 }
 
 /**
@@ -76,7 +88,7 @@ export async function resetPlannerItem(itemId) {
  * @returns {Promise<Object>} Success response
  */
 export async function deletePlannerItem(itemId) {
-  return apiClient.delete(`/api/planner/items/${itemId}`)
+  return apiClient.delete(plannerUrl(`/${encodeURIComponent(itemId)}`))
 }
 
 /**

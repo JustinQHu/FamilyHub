@@ -2,7 +2,7 @@
 
 import pytest
 from datetime import datetime, timedelta
-from app.models import User, Family, FamilyMembership, FamilySession, PlannerItem, PlannerItemCompletion
+from app.models import User, Family, FamilyMembership, FamilySession, FamilyApp, PlannerItem, PlannerItemCompletion
 
 
 @pytest.fixture
@@ -70,6 +70,7 @@ def family_with_owner(db_session, authenticated_user):
         created_at=datetime.utcnow()
     )
     db_session.add(membership)
+    db_session.add(FamilyApp(id="planner-1", family_id=family.id, template="activity-planner", name="Activity Planner"))
     db_session.commit()
     
     return {
@@ -103,6 +104,7 @@ def planner_items(db_session, family_with_members, authenticated_user, authentic
     item1 = PlannerItem(
         id="item-1",
         family_id=family_with_members["family"].id,
+        app_id="planner-1",
         description="Buy groceries",
         category="shopping",
         status="pending",
@@ -116,6 +118,7 @@ def planner_items(db_session, family_with_members, authenticated_user, authentic
     item2 = PlannerItem(
         id="item-2",
         family_id=family_with_members["family"].id,
+        app_id="planner-1",
         description="Clean kitchen",
         category="chores",
         status="completed",
@@ -149,6 +152,7 @@ def planner_items(db_session, family_with_members, authenticated_user, authentic
     item3 = PlannerItem(
         id="item-3",
         family_id=family_with_members["family"].id,
+        app_id="planner-1",
         description="Fix bathroom sink",
         category=None,
         status="pending",
@@ -499,6 +503,7 @@ class TestDeletePlannerItem:
         family1 = Family(id="fam-1", name="Family 1")
         db_session.add(family1)
         db_session.flush()
+        db_session.add(FamilyApp(id="fam-1-planner", family_id=family1.id, template="activity-planner", name="Planner"))
         
         mem1 = FamilyMembership(
             id="mem-1",
@@ -541,6 +546,7 @@ class TestDeletePlannerItem:
         item = PlannerItem(
             id="cross-family-item",
             family_id=family1.id,
+            app_id="fam-1-planner",
             description="Item in family 1",
             created_by_id=user1.id,
             status="pending",

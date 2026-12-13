@@ -24,6 +24,11 @@ the user's session cookie.
 - `PUT /api/planner` - Update planner state (with revision control)
 
 ### Planner Items (Advanced) ✅ NEW
+Planner item endpoints accept `app_id` as a query parameter. It must identify
+an Activity Planner in the active Family Space; it may be omitted only when
+that space has exactly one Activity Planner. Existing item IDs cannot be used
+through another planner instance.
+
 - `POST /api/planner/items` - Create item
 - `GET /api/planner/items` - List items (filter: status=pending/completed)
 - `GET /api/planner/items/{id}` - Get item + completion history
@@ -31,6 +36,17 @@ the user's session cookie.
 - `POST /api/planner/items/{id}/complete` - Mark complete
 - `POST /api/planner/items/{id}/reset` - Reset to pending
 - `DELETE /api/planner/items/{id}` - Delete item
+
+### App Store and Family Apps
+- `GET /api/app-catalog` - List available app templates (requires a family session)
+- `GET /api/family/apps` - List app instances in the active Family Space
+- `POST /api/family/apps` - Add an instance (owner only), with `{"template":"activity-planner","name":"Meals"}` or template `sound-space`
+
+New Family Spaces start empty. A migration adds one instance of each app to
+existing spaces and assigns their existing planner items and completion history
+to the default Activity Planner. Existing device-local Sound Space settings
+remain available to the migrated Sound Space on that device. See the deployment
+backup guidance before applying migrations.
 
 ### Appliances
 - `GET /api/appliances` - Get appliance catalog

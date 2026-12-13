@@ -5,7 +5,13 @@ import {
 } from '../services/sleepAudio.js'
 import { t } from '../services/i18n.js'
 
-const storageKey = 'familyplanner-acoustic-sleep-v1'
+const props = defineProps({
+  appId: { type: String, default: '' },
+  appName: { type: String, default: '' },
+  legacySettings: { type: Boolean, default: false }
+})
+const oldStorageKey = 'familyplanner-acoustic-sleep-v1'
+const storageKey = props.appId ? `familyhub-sound-space-${props.appId}` : oldStorageKey
 const settings = reactive({
   bedtime: '22:00', wakeTime: '07:00', noise: 'pink', volume: 15,
   stopMode: 'continuous', durationMinutes: 30
@@ -231,6 +237,7 @@ function updateVolume() {
 onMounted(() => {
   try {
     const saved = localStorage.getItem(storageKey)
+      ?? (props.legacySettings ? localStorage.getItem(oldStorageKey) : null)
     if (saved !== null) {
       Object.assign(settings, normalizeSoundSettings(JSON.parse(saved)))
     }
@@ -252,7 +259,7 @@ onUnmounted(() => {
   <main class="sleep-page">
     <header>
       <p class="eyebrow">{{ t('sleep.eyebrow') }}</p>
-      <h1>{{ t('sleep.title') }}</h1>
+      <h1>{{ appName || t('sleep.title') }}</h1>
       <p>{{ t('sleep.intro') }}</p>
     </header>
     <div class="sleep-card">

@@ -5,7 +5,7 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import User, FamilySession, FamilyMembership
+from app.models import User, FamilySession, FamilyMembership, FamilyApp
 
 
 async def get_current_session(
@@ -100,3 +100,26 @@ async def require_family_owner(
         "family": membership.family,
         "membership": membership
     }
+
+
+async def get_planner_app(
+    app_id: str | None = None,
+    family_info: dict = Depends(get_current_family),
+    db: Session = Depends(get_db),
+) -> FamilyApp:
+    """Resolve the active family's planner, requiring a choice when there are several."""
+    query = db.query(FamilyApp).filter(
+        FamilyApp.family_id == family_info["family"].id,
+        FamilyApp.template == "activity-planner",
+    )
+    if app_id is not None:
+        app = query.filter(FamilyApp.id == app_id).first()
+        if not app:
+            raise HTTPException(status_code=404, detail="Planner app not found")
+        return app
+    apps = query.limit(2).all()
+    if not apps:
+        raise HTTPException(status_code=404, detail="Planner app not found")
+    if len(apps) > 1:
+        raise HTTPException(status_code=400, detail="Select a planner app")
+    return apps[0]

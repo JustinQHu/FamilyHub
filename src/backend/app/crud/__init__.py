@@ -130,12 +130,13 @@ def accept_family_invitation(
     return membership
 
 
-def create_planner_item(db: Session, family_id: str, description: str, created_by_id: str, category: str = None) -> "PlannerItem":
+def create_planner_item(db: Session, family_id: str, app_id: str, description: str, created_by_id: str, category: str = None) -> "PlannerItem":
     """Create a new planner item for a family."""
     from app.models import PlannerItem
     
     item = PlannerItem(
         family_id=family_id,
+        app_id=app_id,
         description=description,
         category=category,
         created_by_id=created_by_id,
@@ -153,11 +154,11 @@ def get_planner_item(db: Session, item_id: str) -> "PlannerItem":
     return db.query(PlannerItem).filter(PlannerItem.id == item_id).first()
 
 
-def get_family_planner_items(db: Session, family_id: str, status: str = None) -> list:
+def get_family_planner_items(db: Session, family_id: str, app_id: str, status: str = None) -> list:
     """Get all planner items for a family, optionally filtered by status."""
     from app.models import PlannerItem
     
-    query = db.query(PlannerItem).filter(PlannerItem.family_id == family_id)
+    query = db.query(PlannerItem).filter(PlannerItem.family_id == family_id, PlannerItem.app_id == app_id)
     
     if status:
         query = query.filter(PlannerItem.status == status)

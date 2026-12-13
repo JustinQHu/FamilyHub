@@ -1,5 +1,6 @@
 """Integration tests for schema creation and safe legacy adoption."""
 import os
+import importlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -14,6 +15,7 @@ from app.models import Base
 
 
 BACKEND = Path(__file__).resolve().parents[2] / "src" / "backend"
+baseline_metadata = importlib.import_module("migrations.versions.20261213_01_initial_schema").baseline_metadata
 
 
 def migrate(database_url, config=BACKEND / "alembic.ini", *args):
@@ -45,13 +47,13 @@ def test_fresh_database_and_repeated_upgrade(database):
     assert_upgrade_succeeds(migrate(url))
     assert_upgrade_succeeds(migrate(url))
     with engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261213_01"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261213_02"
         assert not compare_metadata(MigrationContext.configure(connection), Base.metadata)
 
 
 def test_adopts_matching_database_without_losing_data(database):
     url, engine = database
-    Base.metadata.create_all(engine)
+    baseline_metadata().create_all(engine)
     with engine.begin() as connection:
         connection.execute(text(
             "INSERT INTO users (id, email, created_at) "
@@ -60,7 +62,32 @@ def test_adopts_matching_database_without_losing_data(database):
     assert_upgrade_succeeds(migrate(url))
     with engine.connect() as connection:
         assert connection.execute(text("SELECT email FROM users WHERE id='test-user'")).scalar_one() == "user@example.com"
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261213_01"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261213_02"
+
+
+def test_existing_family_and_completions_are_migrated(database):
+    url, engine = database
+    assert_upgrade_succeeds(migrate(url, BACKEND / "alembic.ini", "20261213_01"))
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO users (id, email, created_at) VALUES ('u', 'u@example.com', '2020-01-01')"))
+        connection.execute(text("INSERT INTO families (id, name, created_at) VALUES ('f', 'Family', '2020-01-01')"))
+        connection.execute(text(
+            "INSERT INTO planner_items (id, family_id, description, status, completion_count, created_by_id, created_at, updated_at) "
+            "VALUES ('item', 'f', 'Dinner', 'completed', 1, 'u', '2020-01-01', '2020-01-01')"
+        ))
+        connection.execute(text(
+            "INSERT INTO planner_item_completions (id, item_id, completed_by_id, completed_at) "
+            "VALUES ('completion', 'item', 'u', '2020-01-01')"
+        ))
+    assert_upgrade_succeeds(migrate(url))
+    with engine.connect() as connection:
+        rows = connection.execute(text(
+            "SELECT template, id, legacy_sound_settings FROM family_apps WHERE family_id = 'f' ORDER BY template"
+        )).all()
+        assert [row.template for row in rows] == ["activity-planner", "sound-space"]
+        assert rows[1].legacy_sound_settings
+        assert connection.execute(text("SELECT app_id FROM planner_items WHERE id='item'")).scalar_one() == rows[0].id
+        assert connection.execute(text("SELECT item_id FROM planner_item_completions WHERE id='completion'")).scalar_one() == "item"
 
 
 @pytest.mark.parametrize("drift", ["partial", "missing_column", "missing_index", "missing_pk", "extra_check"])
@@ -80,7 +107,7 @@ def test_rejects_incompatible_database_without_losing_data(database, drift):
                     "password_hash VARCHAR(255), name VARCHAR(100), created_at DATETIME NOT NULL)"
                 ))
                 connection.execute(text("CREATE UNIQUE INDEX ix_users_email ON users (email)"))
-        Base.metadata.create_all(engine)
+        baseline_metadata().create_all(engine)
         with engine.begin() as connection:
             connection.execute(text(
                 "INSERT INTO users (id, email, created_at) "
@@ -112,7 +139,7 @@ def test_applies_later_revision_to_existing_database(database, tmp_path):
         "from alembic import op\n"
         "import sqlalchemy as sa\n"
         "revision = 'later'\n"
-        "down_revision = '20261213_01'\n"
+        "down_revision = '20261213_02'\n"
         "branch_labels = None\n"
         "depends_on = None\n"
         "def upgrade():\n"

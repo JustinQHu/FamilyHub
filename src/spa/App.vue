@@ -5,6 +5,7 @@ import SleepPage from './pages/SleepPage.vue'
 import LandingPage from './pages/LandingPage.vue'
 import AuthPage from './pages/AuthPage.vue'
 import AppHome from './pages/AppHome.vue'
+import AppStore from './pages/AppStore.vue'
 import ProfileMenu from './components/ProfileMenu.vue'
 import ToastNotifications from './components/ToastNotifications.vue'
 import { accountAction, getAccount } from './services/account.js'
@@ -12,6 +13,8 @@ import { usePlannerSync } from './services/plannerSync'
 import { useFamilyStore } from './stores/FamilyStore'
 import { useSyncStore } from './stores/SyncStore'
 import { t, locale } from './services/i18n.js'
+import { getFamilyApps } from './services/familyApps.js'
+import { setPlannerAppId } from './services/plannerItems.js'
 
 const familyStore = useFamilyStore()
 const syncStore = useSyncStore()
@@ -19,15 +22,24 @@ const syncStore = useSyncStore()
 const mode = ref('loading')
 const account = ref(null)
 const accountError = ref('')
+const apps = ref([])
+const currentApp = ref(null)
 const sync = usePlannerSync()
 const { status, errorMessage, logoutPlanner, loadPlannerData } = sync
 const currentPage = ref('landing') // landing | login | register | app | planner | sleep
 const hasFamily = computed(() => mode.value === 'legacy' || Boolean(account.value?.activeFamily))
-const showShell = computed(() => ['app', 'planner', 'sleep'].includes(currentPage.value) && hasFamily.value)
+const showShell = computed(() => ['app', 'planner', 'sleep', 'store'].includes(currentPage.value) && hasFamily.value)
 const busy = computed(() => status.value === 'pending' || status.value === 'saving')
 
 
 function pageForPath(path) {
+  if (path === '/store' || path === '/store/') return 'store'
+  if (path.startsWith('/apps/')) {
+    const app = apps.value.find(item => item.id === path.slice(6).replace(/\/$/, ''))
+    if (!app) return 'missing-app'
+    currentApp.value = app
+    return app.template === 'activity-planner' ? 'planner' : 'sleep'
+  }
   if (path.startsWith('/sleep')) return 'sleep'
   if (path.startsWith('/planner')) return 'planner'
   if (path.startsWith('/login')) return 'login'
@@ -40,9 +52,14 @@ function updatePage() {
   let page = pageForPath(window.location.pathname)
   let target = null
   if (mode.value === 'accounts') {
-    if (!account.value && ['app', 'planner', 'sleep'].includes(page)) target = '/login'
+    if (!account.value && ['app', 'planner', 'sleep', 'store', 'missing-app'].includes(page)) target = '/login'
     else if (account.value && ['login', 'register'].includes(page)) target = '/app'
-    else if (account.value && !hasFamily.value && ['planner', 'sleep'].includes(page)) target = '/app'
+    else if (account.value && (!hasFamily.value || page === 'missing-app') && ['planner', 'sleep', 'store', 'missing-app'].includes(page)) target = '/app'
+    else if (hasFamily.value && ['/planner', '/planner/', '/sleep', '/sleep/'].includes(window.location.pathname)) {
+      const template = page === 'planner' ? 'activity-planner' : 'sound-space'
+      const matching = apps.value.filter(app => app.template === template)
+      target = matching.length === 1 ? `/apps/${matching[0].id}` : '/app'
+    }
   }
   if (target) {
     window.history.replaceState(null, '', target)
@@ -86,10 +103,14 @@ onMounted(async () => {
     const result = await getAccount()
     mode.value = result.mode
     account.value = result.account ?? null
+    if (mode.value === 'accounts' && account.value?.activeFamily) apps.value = await getFamilyApps()
     updatePage()
     if (hasFamily.value) {
       await initializeStores()
-      void loadPlannerData()
+      if (mode.value === 'legacy' || currentPage.value === 'planner') {
+        setPlannerAppId(currentApp.value?.id ?? null)
+        void loadPlannerData()
+      }
     }
   } catch (error) {
     accountError.value = error instanceof Error ? error.message : t('app.loadFailed')
@@ -119,7 +140,12 @@ onUnmounted(() => window.removeEventListener('popstate', updatePage))
         <a v-if="mode === 'accounts'" href="/app" :aria-current="currentPage === 'app' ? 'page' : undefined"
           @click="navigate($event, '/app')">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10"/></svg>
-          <span class="label">{{ account?.activeFamily?.name || t('nav.home') }}</span>
+          <span class="label">{{ t('nav.home') }}</span>
+        </a>
+        <a v-if="mode === 'accounts'" href="/store" :aria-current="currentPage === 'store' ? 'page' : undefined"
+          @click="navigate($event, '/store')">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 10v10h16V10M3 10l2-6h14l2 6M3 10c0 2 3 3 4.5 0 1.5 3 3 3 4.5 0 1.5 3 3 3 4.5 0 1.5 3 4.5 2 4.5 0M9 20v-6h6v6"/></svg>
+          <span class="label">{{ t('nav.store') }}</span>
         </a>
         <a v-if="mode !== 'accounts'" href="/planner/" :aria-current="currentPage === 'planner' ? 'page' : undefined"
           @click="navigate($event, '/planner/')">
@@ -145,9 +171,11 @@ onUnmounted(() => window.removeEventListener('popstate', updatePage))
     <div class="content">
       <ProfileMenu v-if="mode === 'accounts'" class="top-profile" :account="account" :busy="busy" :unsynced="status === 'error'" @logout="logout" />
       <AppHome v-if="currentPage === 'app' && mode === 'accounts'" :account="account"
-        :busy="busy" :unsynced="status === 'error'" @navigate="navigate" />
-      <PlannerPage v-show="currentPage === 'planner'" :sync="sync" />
-      <SleepPage v-show="currentPage === 'sleep'" />
+        :apps="apps" :busy="busy" :unsynced="status === 'error'" @navigate="navigate" />
+      <AppStore v-if="currentPage === 'store'" :is-owner="account?.activeFamily?.role === 'owner'" />
+      <PlannerPage v-if="currentPage === 'planner'" :sync="sync" :app-name="currentApp?.name || ''" />
+      <SleepPage v-if="mode === 'legacy' || currentApp?.template === 'sound-space'" v-show="currentPage === 'sleep'"
+        :app-id="currentApp?.id || ''" :app-name="currentApp?.name || ''" :legacy-settings="currentApp?.legacySoundSettings || false" />
     </div>
   </div>
 

@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List
 
 from app.database import get_db
-from app.depends import get_current_user, get_current_family
+from app.depends import get_current_user, get_current_family, get_planner_app
 from app.crud import (
     create_planner_item, get_planner_item, get_family_planner_items,
     update_planner_item, delete_planner_item, mark_planner_item_complete,
@@ -23,7 +23,8 @@ def create_item(
     item: PlannerItemCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    family_info = Depends(get_current_family)
+    family_info = Depends(get_current_family),
+    planner_app = Depends(get_planner_app)
 ):
     """Create a new planner item for the family."""
     family = family_info["family"]
@@ -31,6 +32,7 @@ def create_item(
     db_item = create_planner_item(
         db=db,
         family_id=family.id,
+        app_id=planner_app.id,
         description=item.description,
         created_by_id=current_user.id,
         category=item.category
@@ -57,11 +59,12 @@ def list_items(
     status: str = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    family_info = Depends(get_current_family)
+    family_info = Depends(get_current_family),
+    planner_app = Depends(get_planner_app)
 ):
     """List all planner items for the family, optionally filtered by status."""
     family = family_info["family"]
-    items = get_family_planner_items(db, family.id, status)
+    items = get_family_planner_items(db, family.id, planner_app.id, status)
     
     result = []
     for db_item in items:
@@ -92,13 +95,14 @@ def get_item(
     item_id: str,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    family_info = Depends(get_current_family)
+    family_info = Depends(get_current_family),
+    planner_app = Depends(get_planner_app)
 ):
     """Get a specific planner item with its completion history."""
     family = family_info["family"]
     db_item = get_planner_item(db, item_id)
     
-    if not db_item or db_item.family_id != family.id:
+    if not db_item or db_item.family_id != family.id or db_item.app_id != planner_app.id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Planner item not found"
@@ -140,13 +144,14 @@ def update_item(
     item_update: PlannerItemUpdate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    family_info = Depends(get_current_family)
+    family_info = Depends(get_current_family),
+    planner_app = Depends(get_planner_app)
 ):
     """Update a planner item."""
     family = family_info["family"]
     db_item = get_planner_item(db, item_id)
     
-    if not db_item or db_item.family_id != family.id:
+    if not db_item or db_item.family_id != family.id or db_item.app_id != planner_app.id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Planner item not found"
@@ -184,13 +189,14 @@ def complete_item(
     item_id: str,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    family_info = Depends(get_current_family)
+    family_info = Depends(get_current_family),
+    planner_app = Depends(get_planner_app)
 ):
     """Mark a planner item as complete."""
     family = family_info["family"]
     db_item = get_planner_item(db, item_id)
     
-    if not db_item or db_item.family_id != family.id:
+    if not db_item or db_item.family_id != family.id or db_item.app_id != planner_app.id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Planner item not found"
@@ -220,13 +226,14 @@ def reset_item(
     item_id: str,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    family_info = Depends(get_current_family)
+    family_info = Depends(get_current_family),
+    planner_app = Depends(get_planner_app)
 ):
     """Reset a completed planner item back to pending."""
     family = family_info["family"]
     db_item = get_planner_item(db, item_id)
     
-    if not db_item or db_item.family_id != family.id:
+    if not db_item or db_item.family_id != family.id or db_item.app_id != planner_app.id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Planner item not found"
@@ -259,13 +266,14 @@ def delete_item(
     item_id: str,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    family_info = Depends(get_current_family)
+    family_info = Depends(get_current_family),
+    planner_app = Depends(get_planner_app)
 ):
     """Delete a planner item."""
     family = family_info["family"]
     db_item = get_planner_item(db, item_id)
     
-    if not db_item or db_item.family_id != family.id:
+    if not db_item or db_item.family_id != family.id or db_item.app_id != planner_app.id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Planner item not found"

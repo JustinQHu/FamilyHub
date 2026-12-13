@@ -4,7 +4,10 @@ import Spinner from '../components/Spinner.vue'
 import CompletedList from '../components/CompletedList.vue'
 import { t } from '../services/i18n.js'
 
-const props = defineProps({ sync: { type: Object, required: true } })
+const props = defineProps({
+  sync: { type: Object, required: true },
+  appName: { type: String, default: '' }
+})
 const {
   isReady,
   status,
@@ -19,7 +22,7 @@ const reloadPage = () => window.location.reload()
   <div class="app-shell">
     <header class="app-header">
       <p class="welcome">{{ t('planner.welcome') }}</p>
-      <h1>{{ t('planner.title') }}</h1>
+      <h1>{{ appName || t('planner.title') }}</h1>
     </header>
 
     <div v-if="!isReady" class="load-state" role="status" aria-live="polite">

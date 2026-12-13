@@ -154,11 +154,23 @@ class FamilyAppliance(Base):
     appliance = relationship("Appliance", back_populates="families")
 
 
+class FamilyApp(Base):
+    __tablename__ = "family_apps"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    family_id = Column(String(36), ForeignKey("families.id"), nullable=False, index=True)
+    template = Column(String(30), nullable=False)
+    name = Column(String(100), nullable=False)
+    legacy_sound_settings = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
 class PlannerItem(Base):
     __tablename__ = "planner_items"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     family_id = Column(String(36), ForeignKey("families.id"), nullable=False)
+    app_id = Column(String(36), ForeignKey("family_apps.id"), nullable=False, index=True)
     description = Column(String(255), nullable=False)
     category = Column(String(50), nullable=True)  # Optional category for grouping
     status = Column(String(20), nullable=False, default="pending")  # "pending" or "completed"
