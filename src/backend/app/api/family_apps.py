@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.activity import record_family_event
 from app.depends import accessible_apps, get_current_family, require_family_owner
 from app.models import FamilyApp, FamilyAppAccess, FamilyMembership
 
@@ -105,6 +106,7 @@ def add_app(data: AppCreate, auth_data: dict = Depends(require_family_owner), db
     db.add(app)
     db.flush()
     set_access(app, data, memberships, db)
+    record_family_event(db, app.family_id, auth_data["user"].id, "app.added", app.id, app.id, "family")
     db.commit()
     db.refresh(app)
     return app_response(app, db, True)
@@ -120,5 +122,6 @@ def update_access(app_id: str, data: AppAccess, auth_data: dict = Depends(requir
         raise HTTPException(status_code=404, detail="App not found")
     memberships = selected_memberships(data, auth_data["family"].id, db)
     set_access(app, data, memberships, db)
+    record_family_event(db, app.family_id, auth_data["user"].id, "app.access", app.id, app.id, "family")
     db.commit()
     return app_response(app, db, True)

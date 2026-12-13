@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from datetime import datetime
 
 from app.database import get_db
+from app.activity import record_family_event
 from app.schemas import AccountResponse, FamilyCreate, FamilyResponse, AccountInfo, FamilyInfo
 from app.models import User, FamilyMembership, FamilyInvitation, FamilySession
 from app.crud import (
@@ -144,8 +145,9 @@ async def create_family_endpoint(
             )
         
         # Create family
-        family = create_family(db, family_data.name.strip(), user.id)
+        family = create_family(db, family_data.name.strip(), user.id, commit=False)
         session_obj.active_family_id = family.id
+        record_family_event(db, family.id, user.id, "family.created", family.id)
         db.commit()
         
         logger.info(f"User {user.id} created family {family.id}")
@@ -212,7 +214,9 @@ async def invite_member_endpoint(
             )
         
         # Create invitation
-        invitation = invite_family_member(db, family.id, email, user.id)
+        invitation = invite_family_member(db, family.id, email, user.id, commit=False)
+        record_family_event(db, family.id, user.id, "member.invited", invitation.id, notification_kind="family")
+        db.commit()
         
         # Send invitation email
         await send_invitation_email(email, family.name, invitation.id)
@@ -261,7 +265,7 @@ async def join_family_endpoint(
         invitation_id = join_data["invitationId"]
         
         # Accept invitation
-        membership = accept_family_invitation(db, invitation_id, user.id)
+        membership = accept_family_invitation(db, invitation_id, user.id, commit=False)
         
         if not membership:
             raise HTTPException(
@@ -270,6 +274,7 @@ async def join_family_endpoint(
             )
         
         session_obj.active_family_id = membership.family_id
+        record_family_event(db, membership.family_id, user.id, "member.joined", membership.id, notification_kind="family")
         db.commit()
         logger.info(f"User {user.id} joined family {membership.family_id}")
         

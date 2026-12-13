@@ -47,7 +47,7 @@ def test_fresh_database_and_repeated_upgrade(database):
     assert_upgrade_succeeds(migrate(url))
     assert_upgrade_succeeds(migrate(url))
     with engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261213_04"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261213_05"
         assert not compare_metadata(MigrationContext.configure(connection), Base.metadata)
 
 
@@ -62,7 +62,7 @@ def test_adopts_matching_database_without_losing_data(database):
     assert_upgrade_succeeds(migrate(url))
     with engine.connect() as connection:
         assert connection.execute(text("SELECT email FROM users WHERE id='test-user'")).scalar_one() == "user@example.com"
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261213_04"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261213_05"
 
 
 def test_existing_family_and_completions_are_migrated(database):
@@ -154,7 +154,7 @@ def test_applies_later_revision_to_existing_database(database, tmp_path):
         "from alembic import op\n"
         "import sqlalchemy as sa\n"
         "revision = 'later'\n"
-        "down_revision = '20261213_04'\n"
+        "down_revision = '20261213_05'\n"
         "branch_labels = None\n"
         "depends_on = None\n"
         "def upgrade():\n"

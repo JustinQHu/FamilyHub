@@ -160,3 +160,88 @@ def test_removed_active_membership_does_not_fall_back_to_another_space(client, s
     assert client.get("/api/family/apps", cookies=space["member"]).status_code == 404
     assert client.post("/api/account/switch-family", json={"familyId": "other"}, cookies=space["member"]).status_code == 200
     assert client.get("/api/family/apps", cookies=space["member"]).status_code == 200
+
+
+def test_family_settings_and_user_preferences(client, space):
+    owner, member = space["owner"], space["member"]
+    assert client.get("/api/settings/user", cookies=member).json() == {
+        "locale": None, "theme": None, "familyNotifications": True, "plannerNotifications": True,
+    }
+    assert client.put("/api/settings/user", cookies=member, json={"locale": "zh", "theme": "dark", "plannerNotifications": False}).status_code == 200
+    assert client.get("/api/settings/user", cookies=member).json()["plannerNotifications"] is False
+    assert client.get("/api/settings/user", cookies=owner).json()["locale"] is None
+    assert client.put("/api/settings/user", cookies=member, json={"theme": "purple"}).status_code == 422
+    assert client.put("/api/settings/user", cookies=member, json={"plannerNotifications": None}).status_code == 422
+    update = {"name": "  Our family  ", "timezone": "America/New_York"}
+    assert client.put("/api/family/settings", cookies=member, json=update).status_code == 403
+    assert client.put("/api/family/settings", cookies=owner, json={**update, "timezone": "Not/AZone"}).status_code == 422
+    assert client.put("/api/family/settings", cookies=owner, json=update).json() == {"name": "Our family", "timezone": "America/New_York"}
+    assert client.get("/api/family/settings", cookies=member).json() == {"name": "Our family", "timezone": "America/New_York"}
+    assert client.get("/api/family/audit", cookies=member).status_code == 403
+    assert client.get("/api/family/audit", cookies=owner).json()[0]["action"] == "family.settings"
+
+
+def test_notifications_follow_preferences_and_current_access(client, space, db_session):
+    owner, member = space["owner"], space["member"]
+    member_id = db_session.query(FamilyMembership).filter_by(family_id="space", user_id="member").one().id
+    app = client.post("/api/family/apps", cookies=owner, json={
+        "template": "activity-planner", "name": "Private", "accessMode": "selected", "memberIds": [member_id],
+    }).json()["id"]
+    params = {"app_id": app}
+    item = client.post("/api/planner/items", params=params, cookies=owner, json={"description": "Hidden details"}).json()["id"]
+    notifications = client.get("/api/family/notifications", cookies=member).json()
+    assert {row["action"] for row in notifications} == {"app.added", "planner.created"}
+    assert all("Hidden details" not in str(row) for row in notifications)
+    assert client.get("/api/family/notifications/unread-count", cookies=member).json()["count"] == 2
+    notification_id = notifications[0]["id"]
+    assert client.post(f"/api/family/notifications/{notification_id}/read", cookies=member).json()["read"] is True
+    assert client.get("/api/family/notifications/unread-count", cookies=member).json()["count"] == 1
+    assert client.put("/api/settings/user", cookies=member, json={"plannerNotifications": False}).status_code == 200
+    client.post(f"/api/planner/items/{item}/complete", params=params, cookies=owner)
+    assert len(client.get("/api/family/notifications", cookies=member).json()) == 2
+    assert client.put(f"/api/family/apps/{app}/access", cookies=owner, json={"accessMode": "selected", "memberIds": []}).status_code == 200
+    assert client.get("/api/family/notifications", cookies=member).json() == []
+    assert client.get("/api/family/notifications/unread-count", cookies=member).json()["count"] == 0
+    assert client.post(f"/api/family/notifications/{notification_id}/read", cookies=member).status_code == 404
+    assert client.get("/api/planner/stats/summary", params=params, cookies=member).status_code == 404
+    assert client.post("/api/account/switch-family", json={"familyId": "other"}, cookies=owner).status_code == 200
+    assert client.get("/api/family/audit", cookies=owner).json() == []
+
+
+def test_planner_statistics_and_history_are_per_app_and_follow_deletion(client, space):
+    owner, member = space["owner"], space["member"]
+    def app(name):
+        return client.post("/api/family/apps", cookies=owner, json={"template": "activity-planner", "name": name}).json()["id"]
+    first, second = app("First"), app("Second")
+    params = {"app_id": first}
+    item = client.post("/api/planner/items", params=params, cookies=owner, json={"description": "Dinner"}).json()["id"]
+    for who in [owner, member, member]:
+        assert client.post(f"/api/planner/items/{item}/complete", params=params, cookies=who).status_code == 200
+    summary = client.get("/api/planner/stats/summary", params=params, cookies=member).json()
+    assert (summary["totalItems"], summary["completedItems"], summary["totalCompletions"]) == (1, 1, 3)
+    assert summary["popularItems"][0]["count"] == 3
+    assert {row["id"]: row["count"] for row in summary["members"]} == {"owner": 1, "member": 2}
+    assert len(client.get("/api/planner/history", params={**params, "limit": 2}, cookies=member).json()) == 2
+    assert len(client.get("/api/planner/history", params={**params, "limit": 2, "offset": 2}, cookies=member).json()) == 1
+    assert client.get("/api/planner/history", params={"app_id": second}, cookies=member).json() == []
+    assert client.delete(f"/api/planner/items/{item}", params=params, cookies=owner).status_code == 204
+    assert client.get("/api/planner/history", params=params, cookies=member).json() == []
+    assert client.get("/api/planner/stats/summary", params=params, cookies=member).json()["totalCompletions"] == 0
+
+
+def test_event_failure_rolls_back_planner_mutation(client, space, db_session, monkeypatch):
+    from app.api import planner_items
+    from app.models import FamilyAuditLog, PlannerItem
+
+    owner = space["owner"]
+    app = client.post("/api/family/apps", cookies=owner, json={"template": "activity-planner", "name": "Planner"}).json()["id"]
+    original = planner_items.record_family_event
+    def fail_after_event(*args, **kwargs):
+        original(*args, **kwargs)
+        raise RuntimeError("event persistence failed")
+    monkeypatch.setattr(planner_items, "record_family_event", fail_after_event)
+    with pytest.raises(RuntimeError, match="event persistence failed"):
+        client.post("/api/planner/items", params={"app_id": app}, cookies=owner, json={"description": "Not saved"})
+    db_session.rollback()
+    assert db_session.query(PlannerItem).count() == 0
+    assert db_session.query(FamilyAuditLog).filter_by(action="planner.created").count() == 0

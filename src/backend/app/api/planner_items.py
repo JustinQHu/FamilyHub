@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List
 
 from app.database import get_db
+from app.activity import record_family_event
 from app.depends import get_current_user, get_current_family, get_planner_app, require_family_owner
 from app.crud import (
     create_planner_item, get_planner_item, get_family_planner_items,
@@ -35,8 +36,11 @@ def create_item(
         app_id=planner_app.id,
         description=item.description,
         created_by_id=current_user.id,
-        category=item.category
+        category=item.category,
+        commit=False
     )
+    record_family_event(db, family.id, current_user.id, "planner.created", db_item.id, planner_app.id, "planner")
+    db.commit()
     
     created_by = get_user_by_id(db, db_item.created_by_id)
     
@@ -162,8 +166,11 @@ def update_item(
         db=db,
         item_id=item_id,
         description=item_update.description,
-        category=item_update.category
+        category=item_update.category,
+        commit=False
     )
+    record_family_event(db, family.id, current_user.id, "planner.updated", item_id, planner_app.id, "planner")
+    db.commit()
     
     created_by = get_user_by_id(db, updated_item.created_by_id)
     last_completed_by_email = None
@@ -203,7 +210,9 @@ def complete_item(
             detail="Planner item not found"
         )
     
-    completed_item = mark_planner_item_complete(db, item_id, current_user.id)
+    completed_item = mark_planner_item_complete(db, item_id, current_user.id, commit=False)
+    record_family_event(db, family.id, current_user.id, "planner.completed", item_id, planner_app.id, "planner")
+    db.commit()
     
     created_by = get_user_by_id(db, completed_item.created_by_id)
     last_completed_by = get_user_by_id(db, completed_item.last_completed_by_id)
@@ -240,7 +249,9 @@ def reset_item(
             detail="Planner item not found"
         )
     
-    reset_item_obj = reset_planner_item(db, item_id)
+    reset_item_obj = reset_planner_item(db, item_id, commit=False)
+    record_family_event(db, family.id, current_user.id, "planner.reset", item_id, planner_app.id, "planner")
+    db.commit()
     
     created_by = get_user_by_id(db, reset_item_obj.created_by_id)
     last_completed_by_email = None
@@ -281,7 +292,7 @@ def delete_item(
             detail="Planner item not found"
         )
     
-    deleted = delete_planner_item(db, item_id)
+    deleted = delete_planner_item(db, item_id, commit=False)
     
     if not deleted:
         raise HTTPException(
@@ -289,4 +300,6 @@ def delete_item(
             detail="Failed to delete planner item"
         )
     
+    record_family_event(db, family.id, current_user.id, "planner.deleted", item_id, planner_app.id, "planner")
+    db.commit()
     return None

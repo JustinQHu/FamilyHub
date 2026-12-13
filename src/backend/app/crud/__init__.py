@@ -49,7 +49,7 @@ def get_user_family_role(db: Session, user_id: str, family_id: str) -> str:
     return membership.role if membership else None
 
 
-def create_family(db: Session, name: str, owner_id: str) -> Family:
+def create_family(db: Session, name: str, owner_id: str, *, commit: bool = True) -> Family:
     """Create a new family and add owner as member."""
     family = Family(id=str(uuid.uuid4()), name=name)
     db.add(family)
@@ -62,7 +62,7 @@ def create_family(db: Session, name: str, owner_id: str) -> Family:
         role="owner"
     )
     db.add(membership)
-    db.commit()
+    db.commit() if commit else db.flush()
     db.refresh(family)
     return family
 
@@ -71,7 +71,9 @@ def invite_family_member(
     db: Session,
     family_id: str,
     email: str,
-    invited_by_id: str
+    invited_by_id: str,
+    *,
+    commit: bool = True,
 ) -> FamilyInvitation:
     """Create a family invitation for a user."""
     invitation = FamilyInvitation(
@@ -83,7 +85,7 @@ def invite_family_member(
         expires_at=datetime.utcnow() + timedelta(days=7)
     )
     db.add(invitation)
-    db.commit()
+    db.commit() if commit else db.flush()
     db.refresh(invitation)
     return invitation
 
@@ -91,7 +93,9 @@ def invite_family_member(
 def accept_family_invitation(
     db: Session,
     invitation_id: str,
-    user_id: str
+    user_id: str,
+    *,
+    commit: bool = True,
 ) -> FamilyMembership:
     """Accept a family invitation addressed to this user's email and add them as member."""
     user = db.query(User).filter(User.id == user_id).first()
@@ -111,7 +115,7 @@ def accept_family_invitation(
     if existing:
         invitation.status = "accepted"
         invitation.accepted_at = datetime.utcnow()
-        db.commit()
+        db.commit() if commit else db.flush()
         return existing
 
     membership = FamilyMembership(
@@ -125,12 +129,12 @@ def accept_family_invitation(
     invitation.status = "accepted"
     invitation.accepted_at = datetime.utcnow()
     
-    db.commit()
+    db.commit() if commit else db.flush()
     db.refresh(membership)
     return membership
 
 
-def create_planner_item(db: Session, family_id: str, app_id: str, description: str, created_by_id: str, category: str = None) -> "PlannerItem":
+def create_planner_item(db: Session, family_id: str, app_id: str, description: str, created_by_id: str, category: str | None = None, *, commit: bool = True) -> "PlannerItem":
     """Create a new planner item for a family."""
     from app.models import PlannerItem
     
@@ -143,7 +147,7 @@ def create_planner_item(db: Session, family_id: str, app_id: str, description: s
         status="pending"
     )
     db.add(item)
-    db.commit()
+    db.commit() if commit else db.flush()
     db.refresh(item)
     return item
 
@@ -166,7 +170,7 @@ def get_family_planner_items(db: Session, family_id: str, app_id: str, status: s
     return query.order_by(PlannerItem.created_at.desc()).all()
 
 
-def update_planner_item(db: Session, item_id: str, description: str = None, category: str = None, status: str = None) -> "PlannerItem":
+def update_planner_item(db: Session, item_id: str, description: str | None = None, category: str | None = None, status: str | None = None, *, commit: bool = True) -> "PlannerItem":
     """Update a planner item."""
     from app.models import PlannerItem
     
@@ -182,12 +186,12 @@ def update_planner_item(db: Session, item_id: str, description: str = None, cate
         item.status = status
     
     item.updated_at = datetime.utcnow()
-    db.commit()
+    db.commit() if commit else db.flush()
     db.refresh(item)
     return item
 
 
-def delete_planner_item(db: Session, item_id: str) -> bool:
+def delete_planner_item(db: Session, item_id: str, *, commit: bool = True) -> bool:
     """Delete a planner item."""
     from app.models import PlannerItem
     
@@ -196,11 +200,11 @@ def delete_planner_item(db: Session, item_id: str) -> bool:
         return False
     
     db.delete(item)
-    db.commit()
+    db.commit() if commit else db.flush()
     return True
 
 
-def mark_planner_item_complete(db: Session, item_id: str, completed_by_id: str) -> "PlannerItem":
+def mark_planner_item_complete(db: Session, item_id: str, completed_by_id: str, *, commit: bool = True) -> "PlannerItem":
     """Mark a planner item as complete."""
     from app.models import PlannerItem, PlannerItemCompletion
     
@@ -222,12 +226,12 @@ def mark_planner_item_complete(db: Session, item_id: str, completed_by_id: str) 
     item.completion_count += 1
     item.updated_at = datetime.utcnow()
     
-    db.commit()
+    db.commit() if commit else db.flush()
     db.refresh(item)
     return item
 
 
-def reset_planner_item(db: Session, item_id: str) -> "PlannerItem":
+def reset_planner_item(db: Session, item_id: str, *, commit: bool = True) -> "PlannerItem":
     """Reset a planner item back to pending."""
     from app.models import PlannerItem
     
@@ -237,7 +241,7 @@ def reset_planner_item(db: Session, item_id: str) -> "PlannerItem":
     
     item.status = "pending"
     item.updated_at = datetime.utcnow()
-    db.commit()
+    db.commit() if commit else db.flush()
     db.refresh(item)
     return item
 

@@ -2,12 +2,15 @@
 import TodoList from '../components/TodoList.vue'
 import Spinner from '../components/Spinner.vue'
 import CompletedList from '../components/CompletedList.vue'
+import PlannerStatistics from '../components/PlannerStatistics.vue'
 import { t } from '../services/i18n.js'
 
 const props = defineProps({
   sync: { type: Object, required: true },
   appName: { type: String, default: '' },
-  canManage: { type: Boolean, default: true }
+  canManage: { type: Boolean, default: true },
+  showStats: { type: Boolean, default: false },
+  appId: { type: String, default: '' }
 })
 const {
   isReady,
@@ -63,6 +66,7 @@ const reloadPage = () => window.location.reload()
         <Spinner />
         <CompletedList />
       </main>
+      <PlannerStatistics v-if="showStats && appId" :app-id="appId" />
     </template>
   </div>
 </template>

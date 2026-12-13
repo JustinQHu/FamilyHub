@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.activity import record_family_event
 from app.schemas import PlannerResponse, PlannerUpdate, PlannerState
 from app.models import FamilyPlanner, FamilyMembership
 from app.depends import get_current_user, get_current_family, require_family_owner
@@ -107,6 +108,7 @@ async def update_planner(
                 revision=1
             )
             db.add(planner)
+            record_family_event(db, family.id, user.id, "planner.legacy_updated")
             db.commit()
             db.refresh(planner)
             
@@ -130,7 +132,7 @@ async def update_planner(
         
         from datetime import datetime
         planner.updated_at = datetime.utcnow()
-        
+        record_family_event(db, family.id, user.id, "planner.legacy_updated")
         db.commit()
         db.refresh(planner)
         

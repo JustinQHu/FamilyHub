@@ -1,10 +1,13 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { accountAction } from '../services/account.js'
-import { theme, toggleTheme } from '../services/theme.js'
+import { theme, setTheme } from '../services/theme.js'
 import { LANGUAGES, locale, setLocale, t } from '../services/i18n.js'
+import { getUnreadCount, getPreferences, savePreferences } from '../services/settings.js'
+import { formatErrorMessage } from '../services/api.js'
+import FamilySettingsDialog from './FamilySettingsDialog.vue'
 
-const emit = defineEmits(['logout'])
+const emit = defineEmits(['logout', 'family-updated'])
 const props = defineProps({
   account: { type: Object, required: true },
   busy: { type: Boolean, default: false },
@@ -20,6 +23,9 @@ const working = ref(false)
 const error = ref('')
 const message = ref('')
 const switchError = ref('')
+const preferenceError = ref('')
+const hasUnread = ref(false)
+let notificationTimer
 
 const label = computed(() => props.account.name || props.account.email)
 const initial = computed(() => label.value.charAt(0).toUpperCase())
@@ -53,14 +59,53 @@ function onKey(event) {
   open.value = false
   dialog.value = ''
 }
-onMounted(() => {
+onMounted(async () => {
   document.addEventListener('click', closeOutside)
   document.addEventListener('keydown', onKey)
+  try {
+    const preferences = await getPreferences()
+    if (preferences.locale) setLocale(preferences.locale)
+    if (preferences.theme) setTheme(preferences.theme)
+  } catch (problem) {
+    preferenceError.value = formatErrorMessage(problem)
+  }
+  notificationTimer = window.setInterval(refreshNotifications, 30000)
+  await refreshNotifications()
 })
 onUnmounted(() => {
   document.removeEventListener('click', closeOutside)
   document.removeEventListener('keydown', onKey)
+  window.clearInterval(notificationTimer)
 })
+
+async function refreshNotifications() {
+  if (!props.account.activeFamily) return
+  try {
+    const result = await getUnreadCount()
+    hasUnread.value = result.count > 0
+  } catch (problem) {
+    preferenceError.value = formatErrorMessage(problem)
+  }
+}
+
+async function changePreference(field, value) {
+  working.value = true
+  preferenceError.value = ''
+  try {
+    await savePreferences({ [field]: value })
+    if (field === 'theme') setTheme(value)
+    else setLocale(value)
+  } catch (problem) {
+    preferenceError.value = formatErrorMessage(problem)
+  } finally {
+    working.value = false
+  }
+}
+
+async function changeLanguage(event) {
+  await changePreference('locale', event.target.value)
+  event.target.value = locale.value
+}
 
 async function createFamily() {
   if (props.unsynced && !window.confirm(t('app.switchUnsynced'))) return
@@ -95,6 +140,7 @@ async function invite() {
     <button type="button" class="chip" aria-haspopup="menu" :aria-expanded="open" @click="open = !open">
       <span class="avatar" aria-hidden="true">{{ initial }}</span>
       <span class="who"><strong>{{ label }}</strong><small v-if="account.name">{{ account.email }}</small></span>
+      <span v-if="hasUnread" :aria-label="t('settings.unread')">●</span>
     </button>
     <div v-if="open" class="popover" role="menu">
       <div class="info">
@@ -113,21 +159,25 @@ async function invite() {
       </div>
       <button type="button" role="menuitem" @click="show('family')">{{ account.activeFamily ? t('profile.createAnother') : t('profile.createFamily') }}</button>
       <button v-if="canInvite" type="button" role="menuitem" @click="show('invite')">{{ t('profile.invite', { family: account.activeFamily.name }) }}</button>
-      <button type="button" role="menuitemcheckbox" :aria-checked="theme === 'dark'" class="theme" @click="toggleTheme">
+      <button type="button" role="menuitem" @click="show('settings')">{{ t('settings.settings') }}</button>
+      <button v-if="account.activeFamily" type="button" role="menuitem" @click="show('notifications')">{{ t('settings.notifications') }}{{ hasUnread ? ' •' : '' }}</button>
+      <button v-if="canInvite" type="button" role="menuitem" @click="show('audit')">{{ t('settings.audit') }}</button>
+      <button type="button" role="menuitemcheckbox" :disabled="working" :aria-checked="theme === 'dark'" class="theme" @click="changePreference('theme', theme === 'dark' ? 'light' : 'dark')">
         <span>{{ t('profile.darkMode') }}</span>
         <span class="switch" :class="{ on: theme === 'dark' }" aria-hidden="true"><i></i></span>
       </button>
       <label class="lang">
         <span>{{ t('profile.language') }}</span>
-        <select :value="locale" @change="setLocale($event.target.value)">
+        <select :value="locale" :disabled="working" @change="changeLanguage">
           <option v-for="language in LANGUAGES" :key="language.code" :value="language.code">{{ language.label }}</option>
         </select>
       </label>
+      <p v-if="preferenceError" class="preference-error" role="alert">{{ preferenceError }}</p>
       <button type="button" role="menuitem" class="danger" :disabled="busy" @click="emit('logout')">{{ t('nav.logout') }}</button>
     </div>
 
     <Teleport to="body">
-      <div v-if="dialog" class="backdrop" @click.self="dialog = ''">
+      <div v-if="dialog === 'family' || dialog === 'invite'" class="backdrop" @click.self="dialog = ''">
         <form v-if="dialog === 'family'" class="modal" role="dialog" aria-modal="true" aria-labelledby="pm-title" @submit.prevent="createFamily">
           <h2 id="pm-title">{{ account.activeFamily ? t('profile.createAnother') : t('profile.createFamily') }}</h2>
           <label for="pm-family">{{ t('profile.familyName') }}</label>
@@ -151,6 +201,8 @@ async function invite() {
         </form>
       </div>
     </Teleport>
+    <FamilySettingsDialog v-if="['settings', 'notifications', 'audit'].includes(dialog)" :account="account" :section="dialog"
+      @close="dialog = ''" @family-updated="emit('family-updated', $event)" @notifications-changed="refreshNotifications" />
   </div>
 </template>
 
@@ -192,4 +244,5 @@ async function invite() {
 .families button:hover:not(:disabled) { background: var(--color-surface-mute); }
 .families button[aria-checked="true"] { color: var(--color-heading); font-weight: 800; }
 .families .error { margin: .2rem .75rem; color: var(--color-danger); font-size: .8rem; }
+.preference-error { margin: .4rem .75rem; color: var(--color-danger); font-size: .8rem; }
 </style>
