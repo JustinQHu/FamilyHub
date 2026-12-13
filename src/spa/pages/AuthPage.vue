@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
+import { t } from '../services/i18n.js'
 import { login, registerAccount, registerStart, registerVerify } from '../services/account.js'
 
 const props = defineProps({ mode: { type: String, required: true } }) // login | register
@@ -29,7 +30,7 @@ async function run(task) {
   try {
     await task()
   } catch (problem) {
-    error.value = problem instanceof Error ? problem.message : 'Something went wrong.'
+    error.value = problem instanceof Error ? problem.message : t('common.somethingWrong')
   } finally {
     working.value = false
   }
@@ -46,7 +47,7 @@ const submitEmail = () => run(async () => {
   const result = await registerStart(email.value.trim())
   email.value = result.email
   step.value = 'code'
-  message.value = `Code sent. It expires in ${Math.round(result.expires_in / 60)} minutes.`
+  message.value = t('auth.codeSent', { minutes: Math.round(result.expires_in / 60) })
 })
 
 const submitCode = () => run(async () => {
@@ -55,7 +56,7 @@ const submitCode = () => run(async () => {
 })
 
 const submitProfile = () => run(async () => {
-  if (password.value !== confirmPassword.value) throw new Error('Passwords do not match.')
+  if (password.value !== confirmPassword.value) throw new Error(t('auth.mismatch'))
   await registerAccount({ email: email.value, code: code.value.trim(), name: name.value.trim(), password: password.value })
   goToApp()
 })
@@ -66,54 +67,54 @@ const submitProfile = () => run(async () => {
     <a class="brand" href="/"><span>F</span> FamilyHub</a>
     <main class="card" aria-labelledby="auth-heading">
       <template v-if="isLogin">
-        <h1 id="auth-heading">Welcome back</h1>
+        <h1 id="auth-heading">{{ t('auth.welcomeBack') }}</h1>
         <form @submit.prevent="submitLogin">
-          <label for="login-email">Email address</label>
+          <label for="login-email">{{ t('auth.email') }}</label>
           <input id="login-email" v-model="email" type="email" autocomplete="email" maxlength="254" required>
-          <label for="login-password">Password</label>
+          <label for="login-password">{{ t('auth.password') }}</label>
           <input id="login-password" v-model="password" type="password" autocomplete="current-password" maxlength="72" required>
-          <button type="submit" :disabled="working">Log in</button>
+          <button type="submit" :disabled="working">{{ t('auth.login') }}</button>
         </form>
-        <p class="switch">New to FamilyHub? <a href="/register">Create an account</a></p>
+        <p class="switch">{{ t('auth.newHere') }} <a href="/register">{{ t('auth.createLink') }}</a></p>
       </template>
 
       <template v-else>
         <template v-if="step === 'email'">
-          <h1 id="auth-heading">Create your account</h1>
-          <p>Enter your email and we'll send you a verification code.</p>
+          <h1 id="auth-heading">{{ t('auth.createTitle') }}</h1>
+          <p>{{ t('auth.createIntro') }}</p>
           <form @submit.prevent="submitEmail">
-            <label for="register-email">Email address</label>
+            <label for="register-email">{{ t('auth.email') }}</label>
             <input id="register-email" v-model="email" type="email" autocomplete="email" maxlength="254" required>
-            <button type="submit" :disabled="working">Send code</button>
+            <button type="submit" :disabled="working">{{ t('auth.sendCode') }}</button>
           </form>
         </template>
         <template v-else-if="step === 'code'">
-          <h1 id="auth-heading">Check your email</h1>
-          <p>Enter the 6-digit code sent to {{ email }}. <a href="#" @click.prevent="goStep('email')">Change</a></p>
+          <h1 id="auth-heading">{{ t('auth.checkEmail') }}</h1>
+          <p>{{ t('auth.codeIntro', { email }) }} <a href="#" @click.prevent="goStep('email')">{{ t('auth.change') }}</a></p>
           <form @submit.prevent="submitCode">
-            <label for="register-code">Verification code</label>
+            <label for="register-code">{{ t('auth.code') }}</label>
             <input id="register-code" v-model="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
               autocomplete="one-time-code" required>
-            <button type="submit" :disabled="working">Verify</button>
-            <button type="button" class="secondary" :disabled="working" @click="submitEmail">Resend code</button>
+            <button type="submit" :disabled="working">{{ t('auth.verify') }}</button>
+            <button type="button" class="secondary" :disabled="working" @click="submitEmail">{{ t('auth.resend') }}</button>
           </form>
         </template>
         <template v-else>
-          <h1 id="auth-heading">Set up your profile</h1>
-          <p>{{ email }} is verified. Choose how we should address you and set a password.</p>
+          <h1 id="auth-heading">{{ t('auth.profileTitle') }}</h1>
+          <p>{{ t('auth.profileIntro', { email }) }}</p>
           <form @submit.prevent="submitProfile">
-            <label for="profile-name">Your name</label>
+            <label for="profile-name">{{ t('auth.yourName') }}</label>
             <input id="profile-name" v-model="name" autocomplete="name" maxlength="100" required>
-            <label for="profile-password">Password</label>
+            <label for="profile-password">{{ t('auth.password') }}</label>
             <input id="profile-password" v-model="password" type="password" minlength="8" maxlength="72"
               autocomplete="new-password" required>
-            <label for="profile-confirm">Confirm password</label>
+            <label for="profile-confirm">{{ t('auth.confirm') }}</label>
             <input id="profile-confirm" v-model="confirmPassword" type="password" minlength="8" maxlength="72"
               autocomplete="new-password" required>
-            <button type="submit" :disabled="working">Create account</button>
+            <button type="submit" :disabled="working">{{ t('auth.createAccount') }}</button>
           </form>
         </template>
-        <p class="switch">Already have an account? <a href="/login">Log in</a></p>
+        <p class="switch">{{ t('auth.haveAccount') }} <a href="/login">{{ t('auth.loginLink') }}</a></p>
       </template>
 
       <p v-if="message" class="message" role="status">{{ message }}</p>

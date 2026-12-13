@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import PlannerPage from './pages/PlannerPage.vue'
 import SleepPage from './pages/SleepPage.vue'
 import LandingPage from './pages/LandingPage.vue'
@@ -11,6 +11,7 @@ import { accountAction, getAccount } from './services/account.js'
 import { usePlannerSync } from './services/plannerSync'
 import { useFamilyStore } from './stores/FamilyStore'
 import { useSyncStore } from './stores/SyncStore'
+import { t, locale } from './services/i18n.js'
 
 const familyStore = useFamilyStore()
 const syncStore = useSyncStore()
@@ -25,14 +26,6 @@ const hasFamily = computed(() => mode.value === 'legacy' || Boolean(account.valu
 const showShell = computed(() => ['app', 'planner', 'sleep'].includes(currentPage.value) && hasFamily.value)
 const busy = computed(() => status.value === 'pending' || status.value === 'saving')
 
-const titles = {
-  landing: 'FamilyHub | Make room for what matters',
-  login: 'Log in | FamilyHub',
-  register: 'Create account | FamilyHub',
-  app: 'Home | FamilyHub',
-  planner: 'Activity Planner | FamilyHub',
-  sleep: 'Sound Space | FamilyHub'
-}
 
 function pageForPath(path) {
   if (path.startsWith('/sleep')) return 'sleep'
@@ -56,8 +49,10 @@ function updatePage() {
     page = pageForPath(target)
   }
   currentPage.value = page
-  document.title = titles[page]
+  document.title = t(`title.${page}`)
 }
+
+watch(locale, () => { document.title = t(`title.${currentPage.value}`) })
 
 function navigate(event, path) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -68,12 +63,12 @@ function navigate(event, path) {
 
 async function logout() {
   if (mode.value !== 'accounts') return logoutPlanner()
-  if (status.value === 'error' && !window.confirm('Some planner changes may not be synced. Sign out anyway?')) return
+  if (status.value === 'error' && !window.confirm(t('app.signOutUnsynced'))) return
   try {
     await accountAction('logout')
     window.location.replace('/')
   } catch (error) {
-    accountError.value = error instanceof Error ? error.message : 'Could not sign out.'
+    accountError.value = error instanceof Error ? error.message : t('app.signOutFailed')
   }
 }
 
@@ -97,7 +92,7 @@ onMounted(async () => {
       void loadPlannerData()
     }
   } catch (error) {
-    accountError.value = error instanceof Error ? error.message : 'Could not load FamilyHub.'
+    accountError.value = error instanceof Error ? error.message : t('app.loadFailed')
     mode.value = 'error'
   }
 })
@@ -105,7 +100,7 @@ onUnmounted(() => window.removeEventListener('popstate', updatePage))
 </script>
 
 <template>
-  <p v-if="mode === 'loading'" class="startup" role="status">Loading FamilyHub…</p>
+  <p v-if="mode === 'loading'" class="startup" role="status">{{ t('app.loading') }}</p>
   <p v-else-if="mode === 'error'" class="startup" role="alert">{{ accountError }}</p>
   <LandingPage v-else-if="currentPage === 'landing'" :account="account" />
   <AuthPage v-else-if="currentPage === 'login' || currentPage === 'register'" :key="currentPage" :mode="currentPage" />
@@ -119,31 +114,31 @@ onUnmounted(() => window.removeEventListener('popstate', updatePage))
       <a class="brand" :href="mode === 'accounts' ? '/app' : '/planner/'" @click="navigate($event, mode === 'accounts' ? '/app' : '/planner/')">
         <span class="brand-mark" aria-hidden="true">F</span><span class="label">FamilyHub</span>
       </a>
-      <p class="nav-label label">YOUR SPACE</p>
-      <nav aria-label="Main navigation">
+      <p class="nav-label label">{{ t('nav.yourSpace') }}</p>
+      <nav :aria-label="t('nav.main')">
         <a v-if="mode === 'accounts'" href="/app" :aria-current="currentPage === 'app' ? 'page' : undefined"
           @click="navigate($event, '/app')">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10"/></svg>
-          <span class="label">{{ account?.activeFamily?.name || 'Home' }}</span>
+          <span class="label">{{ account?.activeFamily?.name || t('nav.home') }}</span>
         </a>
         <a v-if="mode !== 'accounts'" href="/planner/" :aria-current="currentPage === 'planner' ? 'page' : undefined"
           @click="navigate($event, '/planner/')">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h3m-3 3h7"/></svg>
-          <span class="label">Activity Planner</span>
+          <span class="label">{{ t('nav.planner') }}</span>
         </a>
         <a v-if="mode !== 'accounts'" href="/sleep/" :aria-current="currentPage === 'sleep' ? 'page' : undefined"
           @click="navigate($event, '/sleep/')">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/></svg>
-          <span class="label">Sound Space</span>
+          <span class="label">{{ t('nav.sound') }}</span>
         </a>
       </nav>
       <button v-if="mode !== 'accounts'" type="button" class="logout"
         :disabled="busy" @click="logout">
-        Log out
+        {{ t('nav.logout') }}
       </button>
       <p v-if="accountError" class="sidebar-error" role="alert">{{ accountError }}</p>
       <p v-if="currentPage === 'sleep' && status === 'error'" class="sidebar-error" role="alert">
-        Planner sync needs attention: {{ errorMessage }}
+        {{ t('nav.syncAttention', { message: errorMessage }) }}
       </p>
     </aside>
     </div>

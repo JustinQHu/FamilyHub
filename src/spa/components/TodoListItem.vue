@@ -2,6 +2,7 @@
 import { nextTick, ref } from 'vue'
 import { useSpinListStore } from '@/stores/SpinList'
 import { useTodoListStore } from '@/stores/TodoList'
+import { t } from '../services/i18n.js'
 
 const spinListStore = useSpinListStore()
 const todoListStore = useTodoListStore()
@@ -39,7 +40,7 @@ const saveEdit = async () => {
     await todoListStore.renameItem(props.index, editedName.value)
     isEditing.value = false
   } catch (error) {
-    editError.value = error instanceof Error ? error.message : 'Could not edit this activity.'
+    editError.value = error instanceof Error ? error.message : t('todo.editFailed')
   }
 }
 
@@ -59,28 +60,28 @@ const handleDelete = async () => {
         ref="editInput"
         v-model="editedName"
         class="edit-input"
-        :aria-label="`Edit ${name}`"
+        :aria-label="t('todo.edit', { name })"
         :aria-invalid="!!editError"
         maxlength="200"
         @input="editError = ''"
       />
       <p v-if="editError" class="edit-error" role="alert">{{ editError }}</p>
       <div class="edit-actions">
-        <button type="submit" class="edit-button">Save</button>
-        <button type="button" class="edit-button" @click="isEditing = false">Cancel</button>
+        <button type="submit" class="edit-button">{{ t('todo.save') }}</button>
+        <button type="button" class="edit-button" @click="isEditing = false">{{ t('todo.cancel') }}</button>
       </div>
     </form>
     <template v-else>
       <div class="item-details">
         <span class="item-name">{{ name }}</span>
-        <span class="count-badge">Done ×{{ count }}</span>
+        <span class="count-badge">{{ t('todo.done', { count }) }}</span>
       </div>
       <div class="item-actions">
         <button
           type="button"
           class="edit-button edit-icon-button"
-          :aria-label="`Edit ${name}`"
-          :title="`Edit ${name}`"
+          :aria-label="t('todo.edit', { name })"
+          :title="t('todo.edit', { name })"
           @click="startEditing"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -91,7 +92,7 @@ const handleDelete = async () => {
         <button
           type="button"
           class="remove-button"
-          :aria-label="`Remove ${name}`"
+          :aria-label="t('todo.remove', { name })"
           @click="handleDelete"
         >
           ×

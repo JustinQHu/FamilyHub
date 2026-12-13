@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { accountAction } from '../services/account.js'
+import { t } from '../services/i18n.js'
 
 const props = defineProps({
   account: { type: Object, required: true },
@@ -21,18 +22,18 @@ async function submit(action, values) {
     await accountAction(action, values)
     window.location.assign(action === 'logout' ? '/' : '/app')
   } catch (problem) {
-    error.value = problem instanceof Error ? problem.message : 'Something went wrong.'
+    error.value = problem instanceof Error ? problem.message : t('common.somethingWrong')
     working.value = false
   }
 }
 
 function createFamily() {
-  if (props.unsynced && !window.confirm('Some planner changes may not be synced. Switch families anyway?')) return
+  if (props.unsynced && !window.confirm(t('app.switchUnsynced'))) return
   void submit('create-family', { name: familyName.value })
 }
 
 function signOut() {
-  if (props.unsynced && !window.confirm('Some planner changes may not be synced. Sign out anyway?')) return
+  if (props.unsynced && !window.confirm(t('app.signOutUnsynced'))) return
   void submit('logout')
 }
 </script>
@@ -40,45 +41,45 @@ function signOut() {
 <template>
   <div class="app-home">
     <header>
-      <p class="eyebrow">A LITTLE MORE TOGETHER</p>
-      <h1>Hello{{ account.name ? `, ${account.name}` : '' }}</h1>
-      <p v-if="account.activeFamily">Welcome to the {{ account.activeFamily.name }} space.</p>
+      <p class="eyebrow">{{ t('home.eyebrow') }}</p>
+      <h1>{{ account.name ? t('home.helloName', { name: account.name }) : t('home.hello') }}</h1>
+      <p v-if="account.activeFamily">{{ t('home.welcome', { family: account.activeFamily.name }) }}</p>
     </header>
 
-    <section v-if="account.activeFamily" class="tiles" aria-label="Your tools">
+    <section v-if="account.activeFamily" class="tiles" :aria-label="t('home.tools')">
       <a class="tile" href="/planner/" @click="$emit('navigate', $event, '/planner/')">
-        <strong>Activity Planner</strong>
-        <span>Keep ideas together and choose your next adventure.</span>
+        <strong>{{ t('nav.planner') }}</strong>
+        <span>{{ t('home.plannerDesc') }}</span>
       </a>
       <a class="tile" href="/sleep/" @click="$emit('navigate', $event, '/sleep/')">
-        <strong>Sound Space</strong>
-        <span>Find a little focus, rest, or calm whenever you need it.</span>
+        <strong>{{ t('nav.sound') }}</strong>
+        <span>{{ t('home.soundDesc') }}</span>
       </a>
     </section>
 
     <section v-if="account.invitations?.length" class="card invites" aria-labelledby="invites-heading">
-      <h2 id="invites-heading">Pending invitations</h2>
+      <h2 id="invites-heading">{{ t('home.invitesTitle') }}</h2>
       <ul>
         <li v-for="invite in account.invitations" :key="invite.id">
-          <span><strong>{{ invite.familyName }}</strong><small>Invited by {{ invite.invitedBy }}</small></span>
-          <button type="button" :disabled="working || busy" @click="submit('join-family', { invitationId: invite.id })">Join</button>
+          <span><strong>{{ invite.familyName }}</strong><small>{{ t('home.invitedBy', { name: invite.invitedBy }) }}</small></span>
+          <button type="button" :disabled="working || busy" @click="submit('join-family', { invitationId: invite.id })">{{ t('home.join') }}</button>
         </li>
       </ul>
     </section>
 
     <section v-if="!account.activeFamily" class="card" aria-labelledby="setup-heading">
-      <h2 id="setup-heading">Start with a family</h2>
+      <h2 id="setup-heading">{{ t('home.startTitle') }}</h2>
       <p v-if="!account.activeFamily">
-        Create a family of your own, or wait for an invitation sent to {{ account.email }} and accept it to join.
+        {{ t('home.startBody', { email: account.email }) }}
       </p>
-      <button v-if="!showForm" type="button" :disabled="working || busy" @click="showForm = true">Create a family</button>
+      <button v-if="!showForm" type="button" :disabled="working || busy" @click="showForm = true">{{ t('profile.createFamily') }}</button>
       <form v-else @submit.prevent="createFamily">
-        <label for="family-name">Family name</label>
-        <input id="family-name" v-model="familyName" maxlength="100" placeholder="Family name" required autofocus>
-        <button type="submit" :disabled="working || busy">Create family</button>
-        <button type="button" class="secondary" @click="showForm = false">Cancel</button>
+        <label for="family-name">{{ t('profile.familyName') }}</label>
+        <input id="family-name" v-model="familyName" maxlength="100" :placeholder="t('profile.familyName')" required autofocus>
+        <button type="submit" :disabled="working || busy">{{ t('profile.createFamilySubmit') }}</button>
+        <button type="button" class="secondary" @click="showForm = false">{{ t('common.cancel') }}</button>
       </form>
-      <button v-if="!account.activeFamily" type="button" class="secondary" :disabled="working || busy" @click="signOut">Sign out</button>
+      <button v-if="!account.activeFamily" type="button" class="secondary" :disabled="working || busy" @click="signOut">{{ t('home.signOut') }}</button>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </section>
   </div>

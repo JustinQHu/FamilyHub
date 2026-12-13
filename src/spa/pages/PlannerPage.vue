@@ -2,6 +2,7 @@
 import TodoList from '../components/TodoList.vue'
 import Spinner from '../components/Spinner.vue'
 import CompletedList from '../components/CompletedList.vue'
+import { t } from '../services/i18n.js'
 
 const props = defineProps({ sync: { type: Object, required: true } })
 const {
@@ -17,17 +18,17 @@ const reloadPage = () => window.location.reload()
 <template>
   <div class="app-shell">
     <header class="app-header">
-      <p class="welcome">Make a little memory today</p>
-      <h1>Activity Planner</h1>
+      <p class="welcome">{{ t('planner.welcome') }}</p>
+      <h1>{{ t('planner.title') }}</h1>
     </header>
 
     <div v-if="!isReady" class="load-state" role="status" aria-live="polite">
-      <p v-if="status === 'loading'">Loading the shared planner…</p>
+      <p v-if="status === 'loading'">{{ t('planner.loading') }}</p>
       <template v-else>
-        <p class="error-title">Could not load planner data</p>
+        <p class="error-title">{{ t('planner.loadFailed') }}</p>
         <p>{{ errorMessage }}</p>
         <button type="button" class="retry-button" @click="loadPlannerData">
-          Try again
+          {{ t('planner.tryAgain') }}
         </button>
         <button
           v-if="errorMessage.includes('session has expired')"
@@ -35,7 +36,7 @@ const reloadPage = () => window.location.reload()
           class="retry-button secondary"
           @click="reloadPage"
         >
-          Sign in again
+          {{ t('planner.signInAgain') }}
         </button>
       </template>
     </div>
@@ -43,12 +44,12 @@ const reloadPage = () => window.location.reload()
     <template v-else>
       <div v-if="status === 'error'" class="sync-error" role="alert">
         <div>
-          <strong>Planner sync failed.</strong>
+          <strong>{{ t('planner.syncFailed') }}</strong>
           <span>{{ errorMessage }}</span>
         </div>
         <div class="sync-actions">
           <button type="button" class="retry-button secondary" @click="reloadLatest">
-            Reload shared data
+            {{ t('planner.reload') }}
           </button>
         </div>
       </div>

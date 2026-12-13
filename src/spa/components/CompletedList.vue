@@ -1,6 +1,7 @@
 <script setup>
 import { useCompletedListStore } from '@/stores/CompletedList'
 import { useTodoListStore } from '@/stores/TodoList'
+import { t } from '../services/i18n.js'
 
 const completedListStore = useCompletedListStore()
 const todoListStore = useTodoListStore()
@@ -18,10 +19,10 @@ const moveBack = async (item) => {
   <section class="panel completed-panel">
     <div class="panel-heading">
       <div>
-        <p class="eyebrow">Family memories</p>
-        <h2>Completed</h2>
+        <p class="eyebrow">{{ t('done.eyebrow') }}</p>
+        <h2>{{ t('done.title') }}</h2>
       </div>
-      <span class="count" :aria-label="`${completedListStore.items.length} activities completed`">
+      <span class="count" :aria-label="t('done.aria', { count: completedListStore.items.length })">
         {{ completedListStore.items.length }}
       </span>
     </div>
@@ -31,21 +32,21 @@ const moveBack = async (item) => {
         <span class="check" aria-hidden="true">✓</span>
         <div class="completed-details">
           <span class="completed-name">{{ item.name }}</span>
-          <span class="completed-count">Completed {{ item.count }} {{ item.count === 1 ? 'time' : 'times' }}</span>
+          <span class="completed-count">{{ t(item.count === 1 ? 'done.one' : 'done.other', { count: item.count }) }}</span>
         </div>
         <button
           type="button"
           class="move-back-button"
           :disabled="todoListStore.hasItem(item.id)"
           @click="moveBack(item)">
-          {{ todoListStore.hasItem(item.id) ? 'Already pending' : 'Move back' }}
+          {{ todoListStore.hasItem(item.id) ? t('done.alreadyPending') : t('done.moveBack') }}
         </button>
       </div>
     </div>
 
     <div v-else class="empty-state">
       <span aria-hidden="true">⭐</span>
-      <p>Your completed adventures will appear here.</p>
+      <p>{{ t('done.empty') }}</p>
     </div>
   </section>
 </template>

@@ -3,6 +3,7 @@ import TodoListInput from './TodoListInput.vue'
 import TodoListItem from './TodoListItem.vue'
 
 import { useTodoListStore } from '@/stores/TodoList'
+import { t } from '../services/i18n.js'
 const todoListStore = useTodoListStore()
 </script>
 
@@ -10,10 +11,10 @@ const todoListStore = useTodoListStore()
   <section class="panel todo-panel">
     <div class="panel-heading">
       <div>
-        <p class="eyebrow">Family ideas</p>
-        <h2>Our activities</h2>
+        <p class="eyebrow">{{ t('todo.eyebrow') }}</p>
+        <h2>{{ t('todo.title') }}</h2>
       </div>
-      <span class="count" :aria-label="`${todoListStore.items.length} activities pending`">
+      <span class="count" :aria-label="t('todo.pendingAria', { count: todoListStore.items.length })">
         {{ todoListStore.items.length }}
       </span>
     </div>
@@ -32,7 +33,7 @@ const todoListStore = useTodoListStore()
 
     <div v-else class="empty-state">
       <span aria-hidden="true">🌱</span>
-      <p>Add an activity to get started.</p>
+      <p>{{ t('todo.empty') }}</p>
     </div>
   </section>
 </template>

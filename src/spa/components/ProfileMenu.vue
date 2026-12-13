@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { accountAction } from '../services/account.js'
 import { theme, toggleTheme } from '../services/theme.js'
+import { LANGUAGES, locale, setLocale, t } from '../services/i18n.js'
 
 const emit = defineEmits(['logout'])
 const props = defineProps({
@@ -22,17 +23,18 @@ const switchError = ref('')
 
 const label = computed(() => props.account.name || props.account.email)
 const initial = computed(() => label.value.charAt(0).toUpperCase())
+const roleLabel = (role) => (['owner', 'member'].includes(role) ? t(`role.${role}`) : role)
 const canInvite = computed(() => props.account.activeFamily?.role === 'owner')
 
 async function switchFamily(familyId) {
   if (familyId === props.account.activeFamily?.id) return
-  if (props.unsynced && !window.confirm('Some planner changes may not be synced. Switch families anyway?')) return
+  if (props.unsynced && !window.confirm(t('app.switchUnsynced'))) return
   working.value = true
   try {
     await accountAction('switch-family', { familyId })
     window.location.reload()
   } catch (problem) {
-    switchError.value = problem instanceof Error ? problem.message : 'Could not switch families.'
+    switchError.value = problem instanceof Error ? problem.message : t('profile.switchFailed')
     working.value = false
   }
 }
@@ -61,14 +63,14 @@ onUnmounted(() => {
 })
 
 async function createFamily() {
-  if (props.unsynced && !window.confirm('Some planner changes may not be synced. Switch families anyway?')) return
+  if (props.unsynced && !window.confirm(t('app.switchUnsynced'))) return
   working.value = true
   error.value = ''
   try {
     await accountAction('create-family', { name: familyName.value.trim() })
     window.location.assign('/app')
   } catch (problem) {
-    error.value = problem instanceof Error ? problem.message : 'Could not create the family.'
+    error.value = problem instanceof Error ? problem.message : t('profile.createFailed')
     working.value = false
   }
 }
@@ -78,10 +80,10 @@ async function invite() {
   error.value = message.value = ''
   try {
     await accountAction('invite', { email: inviteEmail.value })
-    message.value = 'Invitation sent.'
+    message.value = t('profile.inviteSent')
     inviteEmail.value = ''
   } catch (problem) {
-    error.value = problem instanceof Error ? problem.message : 'Could not send the invitation.'
+    error.value = problem instanceof Error ? problem.message : t('profile.inviteFailed')
   } finally {
     working.value = false
   }
@@ -97,48 +99,54 @@ async function invite() {
     <div v-if="open" class="popover" role="menu">
       <div class="info">
         <span class="avatar large" aria-hidden="true">{{ initial }}</span>
-        <strong>{{ account.name || 'Signed in' }}</strong>
+        <strong>{{ account.name || t('profile.signedIn') }}</strong>
         <small>{{ account.email }}</small>
-        <small v-if="account.activeFamily">{{ account.activeFamily.name }} · {{ account.activeFamily.role }}</small>
+        <small v-if="account.activeFamily">{{ account.activeFamily.name }} · {{ roleLabel(account.activeFamily.role) }}</small>
       </div>
-      <div v-if="account.families?.length > 1" class="families" role="group" aria-label="Switch family">
-        <small>SWITCH FAMILY</small>
+      <div v-if="account.families?.length > 1" class="families" role="group" :aria-label="t('profile.switchFamilyLabel')">
+        <small>{{ t('profile.switchFamily') }}</small>
         <button v-for="family in account.families" :key="family.id" type="button" role="menuitemradio"
           :aria-checked="family.id === account.activeFamily?.id" :disabled="working || busy" @click="switchFamily(family.id)">
           <span>{{ family.name }}</span><span v-if="family.id === account.activeFamily?.id" aria-hidden="true">✓</span>
         </button>
         <p v-if="switchError" class="error" role="alert">{{ switchError }}</p>
       </div>
-      <button type="button" role="menuitem" @click="show('family')">{{ account.activeFamily ? 'Create another family' : 'Create a family' }}</button>
-      <button v-if="canInvite" type="button" role="menuitem" @click="show('invite')">Invite members to {{ account.activeFamily.name }}</button>
+      <button type="button" role="menuitem" @click="show('family')">{{ account.activeFamily ? t('profile.createAnother') : t('profile.createFamily') }}</button>
+      <button v-if="canInvite" type="button" role="menuitem" @click="show('invite')">{{ t('profile.invite', { family: account.activeFamily.name }) }}</button>
       <button type="button" role="menuitemcheckbox" :aria-checked="theme === 'dark'" class="theme" @click="toggleTheme">
-        <span>Dark mode</span>
+        <span>{{ t('profile.darkMode') }}</span>
         <span class="switch" :class="{ on: theme === 'dark' }" aria-hidden="true"><i></i></span>
       </button>
-      <button type="button" role="menuitem" class="danger" :disabled="busy" @click="emit('logout')">Log out</button>
+      <label class="lang">
+        <span>{{ t('profile.language') }}</span>
+        <select :value="locale" @change="setLocale($event.target.value)">
+          <option v-for="language in LANGUAGES" :key="language.code" :value="language.code">{{ language.label }}</option>
+        </select>
+      </label>
+      <button type="button" role="menuitem" class="danger" :disabled="busy" @click="emit('logout')">{{ t('nav.logout') }}</button>
     </div>
 
     <Teleport to="body">
       <div v-if="dialog" class="backdrop" @click.self="dialog = ''">
         <form v-if="dialog === 'family'" class="modal" role="dialog" aria-modal="true" aria-labelledby="pm-title" @submit.prevent="createFamily">
-          <h2 id="pm-title">{{ account.activeFamily ? 'Create another family' : 'Create a family' }}</h2>
-          <label for="pm-family">Family name</label>
+          <h2 id="pm-title">{{ account.activeFamily ? t('profile.createAnother') : t('profile.createFamily') }}</h2>
+          <label for="pm-family">{{ t('profile.familyName') }}</label>
           <input id="pm-family" v-model="familyName" maxlength="100" required autofocus>
           <p v-if="error" class="error" role="alert">{{ error }}</p>
           <div class="buttons">
-            <button type="button" class="cancel" @click="dialog = ''">Cancel</button>
-            <button type="submit" :disabled="working">Create family</button>
+            <button type="button" class="cancel" @click="dialog = ''">{{ t('common.cancel') }}</button>
+            <button type="submit" :disabled="working">{{ t('profile.createFamilySubmit') }}</button>
           </div>
         </form>
         <form v-else class="modal" role="dialog" aria-modal="true" aria-labelledby="pm-title" @submit.prevent="invite">
-          <h2 id="pm-title">Invite to {{ account.activeFamily.name }}</h2>
-          <label for="pm-email">Email address</label>
+          <h2 id="pm-title">{{ t('profile.inviteTitle', { family: account.activeFamily.name }) }}</h2>
+          <label for="pm-email">{{ t('profile.email') }}</label>
           <input id="pm-email" v-model="inviteEmail" type="email" maxlength="254" autocomplete="off" placeholder="name@example.com" required autofocus>
           <p v-if="message" class="ok" role="status">{{ message }}</p>
           <p v-if="error" class="error" role="alert">{{ error }}</p>
           <div class="buttons">
-            <button type="button" class="cancel" @click="dialog = ''">Close</button>
-            <button type="submit" :disabled="working">Send invitation</button>
+            <button type="button" class="cancel" @click="dialog = ''">{{ t('common.close') }}</button>
+            <button type="submit" :disabled="working">{{ t('profile.sendInvite') }}</button>
           </div>
         </form>
       </div>
@@ -172,6 +180,8 @@ async function invite() {
 .buttons button:hover:not(:disabled) { background: #3748b3; } .buttons button:disabled { opacity: .6; cursor: wait; }
 .buttons .cancel { background: var(--color-surface-mute); color: var(--color-text); }
 :focus-visible { outline: 3px solid #7485ed; outline-offset: 2px; }
+.lang { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .5rem .75rem; font-weight: 700; color: var(--color-text); }
+.lang select { padding: .35rem .5rem; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface-mute); color: var(--color-text); font: inherit; cursor: pointer; }
 .popover > button.theme { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .switch { position: relative; width: 38px; height: 22px; flex: none; border-radius: 999px; background: var(--color-border-strong); transition: background .15s; }
 .switch i { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }

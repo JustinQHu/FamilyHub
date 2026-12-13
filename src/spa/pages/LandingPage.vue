@@ -1,59 +1,63 @@
 <script setup>
+import { computed } from 'vue'
+import { t } from '../services/i18n.js'
+
 defineProps({ account: { type: Object, default: null } })
 
-const team = [
-  { name: 'Justin Hu', role: 'Founder & Developer' }
-]
-const plans = [
-  { name: 'Family', price: 'Free', note: 'During early access', perks: ['Activity Planner', 'Sound Space', 'Unlimited family members'] }
-]
+const team = computed(() => [{ name: 'Justin Hu', role: t('landing.founder') }])
+const plans = computed(() => [{
+  name: t('landing.planName'),
+  price: t('landing.price'),
+  note: t('landing.planNote'),
+  perks: [t('nav.planner'), t('nav.sound'), t('landing.perkMembers')]
+}])
 </script>
 
 <template>
   <div class="landing">
     <header>
       <a class="brand" href="/"><span>F</span> FamilyHub</a>
-      <nav aria-label="Site">
-        <a href="#about">About</a>
-        <a href="#team">Team</a>
-        <a href="#pricing">Pricing</a>
+      <nav :aria-label="t('landing.siteNav')">
+        <a href="#about">{{ t('landing.about') }}</a>
+        <a href="#team">{{ t('landing.team') }}</a>
+        <a href="#pricing">{{ t('landing.pricing') }}</a>
       </nav>
       <div class="actions">
-        <a v-if="account" class="btn primary" href="/app">Open app</a>
+        <a v-if="account" class="btn primary" href="/app">{{ t('landing.openApp') }}</a>
         <template v-else>
-          <a class="btn ghost" href="/login">Log in</a>
-          <a class="btn primary" href="/register">Register</a>
+          <a class="btn ghost" href="/login">{{ t('landing.login') }}</a>
+          <a class="btn primary" href="/register">{{ t('landing.register') }}</a>
         </template>
       </div>
     </header>
 
     <main>
       <section class="hero">
-        <p class="eyebrow">A LITTLE MORE TOGETHER</p>
-        <h1>Make room for what matters.</h1>
-        <p class="lead">Bring your family together with simple tools for shared plans and quieter moments.</p>
-        <a v-if="account" class="btn primary large" href="/app">Open your space</a>
-        <a v-else class="btn primary large" href="/register">Get started free</a>
+        <p class="eyebrow">{{ t('landing.eyebrow') }}</p>
+        <h1>{{ t('landing.heroTitle') }}</h1>
+        <p class="lead">{{ t('landing.lead') }}</p>
+        <a v-if="account" class="btn primary large" href="/app">{{ t('landing.openSpace') }}</a>
+        <a v-else class="btn primary large" href="/register">{{ t('landing.getStarted') }}</a>
       </section>
 
       <section id="about" aria-labelledby="about-heading">
-        <h2 id="about-heading">About FamilyHub</h2>
+        <h2 id="about-heading">{{ t('landing.aboutTitle') }}</h2>
         <div class="grid">
-          <article><strong>Activity Planner</strong><span>Keep family ideas in one shared list, spin the wheel to choose your next adventure, and remember what you've done together.</span></article>
-          <article><strong>Sound Space</strong><span>Calming background noise for focus, rest, or sleep. Settings stay on your device.</span></article>
-          <article><strong>Private by family</strong><span>Every family has its own space. Invite members by email and only they can see your plans.</span></article>
+          <article><strong>{{ t('nav.planner') }}</strong><span>{{ t('landing.plannerDesc') }}</span></article>
+          <article><strong>{{ t('nav.sound') }}</strong><span>{{ t('landing.soundDesc') }}</span></article>
+          <article><strong>{{ t('landing.privateTitle') }}</strong><span>{{ t('landing.privateDesc') }}</span></article>
         </div>
       </section>
 
       <section id="team" aria-labelledby="team-heading">
-        <h2 id="team-heading">Team</h2>
+        <h2 id="team-heading">{{ t('landing.teamTitle') }}</h2>
         <div class="grid">
           <article v-for="person in team" :key="person.name"><strong>{{ person.name }}</strong><span>{{ person.role }}</span></article>
         </div>
       </section>
 
       <section id="pricing" aria-labelledby="pricing-heading">
-        <h2 id="pricing-heading">Pricing</h2>
+        <h2 id="pricing-heading">{{ t('landing.pricingTitle') }}</h2>
         <div class="grid">
           <article v-for="plan in plans" :key="plan.name">
             <strong>{{ plan.name }}</strong>
@@ -65,9 +69,9 @@ const plans = [
       </section>
 
       <section class="cta">
-        <h2>Ready to make a little more room?</h2>
-        <a v-if="account" class="btn primary large" href="/app">Open app</a>
-        <a v-else class="btn primary large" href="/register">Create your account</a>
+        <h2>{{ t('landing.ctaTitle') }}</h2>
+        <a v-if="account" class="btn primary large" href="/app">{{ t('landing.openApp') }}</a>
+        <a v-else class="btn primary large" href="/register">{{ t('landing.createAccount') }}</a>
       </section>
     </main>
 

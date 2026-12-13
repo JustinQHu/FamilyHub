@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useTodoListStore } from '@/stores/TodoList'
+import { t } from '../services/i18n.js'
 
 const todoListStore = useTodoListStore()
 const newItem = ref('')
@@ -10,7 +11,7 @@ const handleAdd = async () => {
     if (trimmedItem !== '') {
         // Check for duplicates before adding
         if (todoListStore.items.some(item => item.name === trimmedItem) ) {
-            alert('This activity already exists in the list!')
+            alert(t('todo.duplicate'))
             return
         }   
 
@@ -29,14 +30,14 @@ const handleAdd = async () => {
 
 <template>
   <form class="input-container" @submit.prevent="handleAdd">
-    <label class="sr-only" for="activity-name">Activity name</label>
+    <label class="sr-only" for="activity-name">{{ t('todo.activityName') }}</label>
     <input
       id="activity-name"
       v-model="newItem"
-      placeholder="Add a family activity"
+      :placeholder="t('todo.placeholder')"
       class="todo-input"
     />
-    <button type="submit" class="add-button">Add</button>
+    <button type="submit" class="add-button">{{ t('todo.add') }}</button>
   </form>
 </template>
 

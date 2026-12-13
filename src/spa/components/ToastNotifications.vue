@@ -16,7 +16,7 @@
         type="button"
         class="toast-close"
         @click="syncStore.removeToast(toast.id)"
-        aria-label="Close notification"
+        :aria-label="t('toast.close')"
       >
         ×
       </button>
@@ -27,6 +27,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useSyncStore } from '@/stores/SyncStore'
+import { t } from '../services/i18n.js'
 
 const syncStore = useSyncStore()
 

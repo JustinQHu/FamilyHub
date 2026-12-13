@@ -66,6 +66,10 @@ The public landing page (`/`) introduces FamilyHub (About, Team, Pricing) and li
 
 The left nav is a collapsed icon rail that expands over the page on mouse hover or keyboard focus (always expanded as a top bar on narrow screens). It has one item: the active family's name, linking to App Home, where the tool cards live. The profile chip at the top right opens a popover with account info, switch family (2+ families), create another family, invite members (family owners), a dark/light mode toggle, and Log out.
 
+### Internationalization
+
+The SPA supports English and Chinese (中文). Choose a language from the profile popover; the choice is saved in the browser (`familyhub-lang`) and defaults to the browser language. Strings live in `src/spa/services/locales/en.js` and `zh.js`, and components use `t('key', { params })` from `services/i18n.js`. To add a language, add a locale file, register it in `i18n.js`, and add it to `LANGUAGES`. Server error messages are not translated yet.
+
 ### Family Management
 
 - Create families and invite other users by email

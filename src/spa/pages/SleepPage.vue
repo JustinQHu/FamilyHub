@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import {
   createNoiseStream, normalizeSoundSettings, sessionEndTime, volumeToGain
 } from '../services/sleepAudio.js'
+import { t } from '../services/i18n.js'
 
 const storageKey = 'familyplanner-acoustic-sleep-v1'
 const settings = reactive({
@@ -44,7 +45,7 @@ function saveSettings() {
   try {
     validSettings = normalizeSoundSettings(settings)
   } catch {
-    error.value = 'Check the duration and sleep schedule before saving your settings.'
+    error.value = t('sleep.err.check')
     return false
   }
   try {
@@ -52,13 +53,13 @@ function saveSettings() {
     error.value = ''
     return true
   } catch {
-    error.value = 'Could not save settings on this device. Check your browser storage permissions.'
+    error.value = t('sleep.err.storage')
     return false
   }
 }
 
 function saveSoundSettings() {
-  if (saveSettings()) status.value = 'Sound settings saved on this device.'
+  if (saveSettings()) status.value = t('sleep.saved')
 }
 
 function stopSound(message) {
@@ -86,7 +87,7 @@ function stopSound(message) {
     context = null
     oldContext.onstatechange = null
     void oldContext.close().catch(() => {
-      error.value = 'Could not release the audio device. Reload the page if audio continues.'
+      error.value = t('sleep.err.release')
     })
   }
   gain = null
@@ -112,7 +113,7 @@ function checkStopTime() {
   if (!audio || !stopAt) return
   const remaining = stopAt.getTime() - Date.now()
   if (remaining <= 0) {
-    stopSound(settings.stopMode === 'at-time' ? 'Sound stopped at your chosen time.' : 'Sound stopped at the end of your session.')
+    stopSound(settings.stopMode === 'at-time' ? t('sleep.stoppedAtTime') : t('sleep.stoppedEnd'))
   } else {
     clearTimeout(timer)
     timer = setTimeout(checkStopTime, Math.min(remaining, 60_000))
@@ -121,8 +122,8 @@ function checkStopTime() {
 
 function playingStatus() {
   return stopAt
-    ? `Sound playing until ${stopAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`
-    : 'Sound playing until you stop it.'
+    ? t('sleep.playingUntil', { time: stopAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })
+    : t('sleep.playing')
 }
 
 async function resumeSound() {
@@ -141,7 +142,7 @@ async function resumeSound() {
   } catch {
     if (audio === currentAudio && version === playbackVersion) {
       paused.value = true
-      error.value = 'Could not resume audio. Select Resume sound to try again.'
+      error.value = t('sleep.err.resume')
     }
   }
 }
@@ -150,13 +151,13 @@ async function startSound() {
   if (starting.value || playing.value || !form.value.reportValidity()) return
   saveSettings()
   starting.value = true
-  status.value = 'Starting sound...'
+  status.value = t('sleep.starting')
   try {
     stopAt = sessionEndTime(settings)
     const AudioContext = window.AudioContext || window.webkitAudioContext
-    if (!AudioContext) throw new Error('Audio playback is not supported in this browser.')
+    if (!AudioContext) throw new Error(t('sleep.err.unsupported'))
     const newAudio = new Audio()
-    if (!('srcObject' in newAudio)) throw new Error('Continuous audio is not supported in this browser.')
+    if (!('srcObject' in newAudio)) throw new Error(t('sleep.err.noContinuous'))
     audio = newAudio
     if (navigator.audioSession) {
       try {
@@ -176,7 +177,7 @@ async function startSound() {
     newAudio.srcObject = stream
     newContext.onstatechange = () => {
       if (context === newContext && playing.value && newContext.state !== 'running') {
-        status.value = 'Audio is interrupted by your browser or device. Select Resume sound to try again.'
+        status.value = t('sleep.interrupted')
         paused.value = true
       }
     }
@@ -189,35 +190,35 @@ async function startSound() {
     newAudio.onpause = () => {
       if (audio !== newAudio || !newAudio.paused) return
       paused.value = true
-      status.value = stopAt ? 'Sound paused. Resume it before your session ends.' : 'Sound paused.'
+      status.value = stopAt ? t('sleep.pausedUntil') : t('sleep.paused')
       if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'
     }
     newAudio.onerror = () => {
       if (audio !== newAudio) return
       stopSound('')
-      error.value = 'Audio playback failed. Start the sound again to retry.'
+      error.value = t('sleep.err.failed')
     }
     await Promise.all([newContext.resume(), newAudio.play()])
     if (disposed || audio !== newAudio) return
-    if (newContext.state !== 'running') throw new Error('Audio could not start. Check your browser and device settings.')
+    if (newContext.state !== 'running') throw new Error(t('sleep.err.cannotStart'))
     playing.value = true
     status.value = playingStatus()
     if ('mediaSession' in navigator) {
       if ('MediaMetadata' in window) {
         navigator.mediaSession.metadata = new MediaMetadata({
-          title: `${settings.noise[0].toUpperCase()}${settings.noise.slice(1)} noise`,
-          artist: 'Sound Space'
+          title: t('sleep.noiseTitle', { noise: t(`sleep.${settings.noise}`) }),
+          artist: t('sleep.artist')
         })
       }
       setMediaAction('play', () => void resumeSound())
       setMediaAction('pause', () => audio?.pause())
-      setMediaAction('stop', () => stopSound('Sound stopped.'))
+      setMediaAction('stop', () => stopSound(t('sleep.stopped')))
       navigator.mediaSession.playbackState = 'playing'
     }
     checkStopTime()
   } catch (cause) {
     stopSound('')
-    error.value = cause instanceof Error ? cause.message : 'Could not start audio playback.'
+    error.value = cause instanceof Error ? cause.message : t('sleep.err.start')
   } finally {
     starting.value = false
   }
@@ -234,7 +235,7 @@ onMounted(() => {
       Object.assign(settings, normalizeSoundSettings(JSON.parse(saved)))
     }
   } catch {
-    error.value = 'Could not load saved sound settings. Check your browser storage or save your settings again.'
+    error.value = t('sleep.err.load')
   }
   document.addEventListener('visibilitychange', checkStopTime)
   window.addEventListener('focus', checkStopTime)
@@ -250,67 +251,67 @@ onUnmounted(() => {
 <template>
   <main class="sleep-page">
     <header>
-      <p class="eyebrow">Make space for you</p>
-      <h1>Sound Space</h1>
-      <p>Find your background sound for focus, meditation, naps, sleep, or a moment to unwind.</p>
+      <p class="eyebrow">{{ t('sleep.eyebrow') }}</p>
+      <h1>{{ t('sleep.title') }}</h1>
+      <p>{{ t('sleep.intro') }}</p>
     </header>
     <div class="sleep-card">
       <form ref="form" @submit.prevent="saveSoundSettings">
         <section>
-          <h2>Your session</h2>
+          <h2>{{ t('sleep.session') }}</h2>
           <fieldset :disabled="playing || starting">
-            <legend>When should the sound stop?</legend>
-            <label class="choice"><input v-model="settings.stopMode" type="radio" name="stop-mode" value="continuous"> <span><strong>When I stop it</strong><small>Play continuously</small></span></label>
-            <label class="choice"><input v-model="settings.stopMode" type="radio" name="stop-mode" value="duration"> <span><strong>After a duration</strong><small>For a timed session</small></span></label>
-            <label class="choice"><input v-model="settings.stopMode" type="radio" name="stop-mode" value="at-time"> <span><strong>At a set time</strong><small>For a sleep schedule</small></span></label>
+            <legend>{{ t('sleep.whenStop') }}</legend>
+            <label class="choice"><input v-model="settings.stopMode" type="radio" name="stop-mode" value="continuous"> <span><strong>{{ t('sleep.continuous') }}</strong><small>{{ t('sleep.continuousHint') }}</small></span></label>
+            <label class="choice"><input v-model="settings.stopMode" type="radio" name="stop-mode" value="duration"> <span><strong>{{ t('sleep.duration') }}</strong><small>{{ t('sleep.durationHint') }}</small></span></label>
+            <label class="choice"><input v-model="settings.stopMode" type="radio" name="stop-mode" value="at-time"> <span><strong>{{ t('sleep.atTime') }}</strong><small>{{ t('sleep.atTimeHint') }}</small></span></label>
           </fieldset>
           <div v-if="settings.stopMode === 'duration'" class="times session-detail">
-            <label>Duration (minutes) <input v-model.number="settings.durationMinutes" type="number" min="1" max="1440" step="1" required :disabled="playing || starting"></label>
+            <label>{{ t('sleep.durationMinutes') }} <input v-model.number="settings.durationMinutes" type="number" min="1" max="1440" step="1" required :disabled="playing || starting"></label>
           </div>
           <div v-if="settings.stopMode === 'at-time'" class="session-detail">
             <div class="times">
-              <label>Bedtime <input v-model="settings.bedtime" type="time" required :disabled="playing || starting"></label>
-              <label>Stop time <input v-model="settings.wakeTime" type="time" required :disabled="playing || starting"></label>
+              <label>{{ t('sleep.bedtime') }} <input v-model="settings.bedtime" type="time" required :disabled="playing || starting"></label>
+              <label>{{ t('sleep.stopTime') }} <input v-model="settings.wakeTime" type="time" required :disabled="playing || starting"></label>
             </div>
-            <p class="session-help">Bedtime is for reference only; start the sound yourself.</p>
+            <p class="session-help">{{ t('sleep.bedtimeHelp') }}</p>
           </div>
         </section>
         <section>
-          <h2>Background sound</h2>
+          <h2>{{ t('sleep.background') }}</h2>
           <fieldset :disabled="playing || starting">
-            <legend>Choose a noise</legend>
-            <label class="choice"><input v-model="settings.noise" type="radio" name="noise" value="white" required> <span><strong>White noise</strong><small>Even and airy</small></span></label>
-            <label class="choice"><input v-model="settings.noise" type="radio" name="noise" value="pink"> <span><strong>Pink noise</strong><small>Soft and balanced</small></span></label>
-            <label class="choice"><input v-model="settings.noise" type="radio" name="noise" value="brown"> <span><strong>Brown noise</strong><small>Deep and gentle</small></span></label>
+            <legend>{{ t('sleep.chooseNoise') }}</legend>
+            <label class="choice"><input v-model="settings.noise" type="radio" name="noise" value="white" required> <span><strong>{{ t('sleep.white') }}</strong><small>{{ t('sleep.whiteHint') }}</small></span></label>
+            <label class="choice"><input v-model="settings.noise" type="radio" name="noise" value="pink"> <span><strong>{{ t('sleep.pink') }}</strong><small>{{ t('sleep.pinkHint') }}</small></span></label>
+            <label class="choice"><input v-model="settings.noise" type="radio" name="noise" value="brown"> <span><strong>{{ t('sleep.brown') }}</strong><small>{{ t('sleep.brownHint') }}</small></span></label>
           </fieldset>
           <label class="volume">
-            <span>App volume <span class="volume-value" aria-hidden="true">{{ settings.volume }}%</span></span>
+            <span>{{ t('sleep.volume') }} <span class="volume-value" aria-hidden="true">{{ settings.volume }}%</span></span>
             <input v-model.number="settings.volume" type="range" min="0" max="100" step="1" :disabled="starting"
-              :aria-valuetext="`${settings.volume} percent`"
+              :aria-valuetext="t('sleep.volumeText', { value: settings.volume })"
               aria-describedby="volume-help" @input="updateVolume" @change="playing && saveSettings()">
           </label>
-          <p id="volume-help" class="volume-help">App volume is not a measured sound level.</p>
+          <p id="volume-help" class="volume-help">{{ t('sleep.volumeHelp') }}</p>
           <div class="volume-help">
-            <p><strong>Listening guide</strong> &mdash; start low and use the quietest comfortable setting.</p>
+            <p><strong>{{ t('sleep.guide') }}</strong> &mdash; {{ t('sleep.guideIntro') }}</p>
             <ul>
-              <li><strong>Sleep and naps:</strong> around 30 dBA or less for a quiet room.</li>
-              <li><strong>Focus:</strong> around 35 dBA or less for a quiet background.</li>
-              <li><strong>Meditation and relaxation:</strong> keep it soft; 30&ndash;35 dBA is a quiet-room reference.</li>
+              <li><strong>{{ t('sleep.guideSleep') }}</strong> {{ t('sleep.guideSleepText') }}</li>
+              <li><strong>{{ t('sleep.guideFocus') }}</strong> {{ t('sleep.guideFocusText') }}</li>
+              <li><strong>{{ t('sleep.guideMeditation') }}</strong> {{ t('sleep.guideMeditationText') }}</li>
             </ul>
-            <p>These are approximate room-noise references, not proven ideal sound levels. Don’t raise the volume to reach them. See the <a href="https://www.who.int/publications/i/item/a68672" target="_blank" rel="noopener noreferrer">WHO noise guidelines</a>.</p>
-            <p>dBA is the sound level at your listening position, including background noise. This app cannot measure it: the slider is not a dB meter. Use a sound level meter; phone meter apps are estimates and cannot accurately measure headphones.</p>
+            <p>{{ t('sleep.guideNote') }} <a href="https://www.who.int/publications/i/item/a68672" target="_blank" rel="noopener noreferrer">{{ t('sleep.who') }}</a>.</p>
+            <p>{{ t('sleep.dbaNote') }}</p>
           </div>
         </section>
         <div class="actions">
-          <button type="submit" class="secondary" :disabled="playing || starting">Save settings</button>
-          <button type="button" :disabled="playing || starting" @click="startSound">Start sound</button>
-          <button v-if="playing && paused" type="button" @click="resumeSound">Resume sound</button>
-          <button type="button" class="secondary" :disabled="!playing" @click="stopSound('Sound stopped.')">Stop sound</button>
+          <button type="submit" class="secondary" :disabled="playing || starting">{{ t('sleep.save') }}</button>
+          <button type="button" :disabled="playing || starting" @click="startSound">{{ t('sleep.start') }}</button>
+          <button v-if="playing && paused" type="button" @click="resumeSound">{{ t('sleep.resume') }}</button>
+          <button type="button" class="secondary" :disabled="!playing" @click="stopSound(t('sleep.stopped'))">{{ t('sleep.stop') }}</button>
         </div>
         <p v-if="status" class="status" role="status" aria-live="polite">{{ status }}</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
       </form>
-      <p class="note">Settings are saved only in this browser on this device. Start the sound yourself. Sound can continue when you switch pages or lock your screen. Keep the app open: browser or device restrictions may interrupt playback or delay stopping. This is not an alarm.</p>
+      <p class="note">{{ t('sleep.note') }}</p>
     </div>
   </main>
 </template>

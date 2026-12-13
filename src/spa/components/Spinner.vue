@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useTodoListStore } from '@/stores/TodoList'
 import { useSpinListStore } from '@/stores/SpinList'
 import { useCompletedListStore } from '@/stores/CompletedList'
+import { t } from '../services/i18n.js'
 
 const todoListStore = useTodoListStore()
 const spinListStore = useSpinListStore()
@@ -59,8 +60,8 @@ const completeSelected = async () => {
   <section class="panel spinner-panel">
     <div class="panel-heading">
       <div>
-        <p class="eyebrow">Family choice</p>
-        <h2>What should we do?</h2>
+        <p class="eyebrow">{{ t('spin.eyebrow') }}</p>
+        <h2>{{ t('spin.title') }}</h2>
       </div>
     </div>
 
@@ -70,7 +71,7 @@ const completeSelected = async () => {
       role="status"
       aria-live="polite"
     >
-      <span class="next-todo-label">Next adventure</span>
+      <span class="next-todo-label">{{ t('spin.next') }}</span>
       <strong>{{ spinListStore.selectedItem.name }}</strong>
     </div>
 
@@ -85,7 +86,7 @@ const completeSelected = async () => {
           {{ spinListStore.selectedItem.name }}
         </span>
         <span v-else class="placeholder">
-          {{ todoListStore.items.length ? 'Ready to choose' : 'Add an activity first' }}
+          {{ todoListStore.items.length ? t('spin.ready') : t('spin.addFirst') }}
         </span>
       </div>
     </div>
@@ -96,10 +97,10 @@ const completeSelected = async () => {
       :disabled="!todoListStore.items.length || isSpinning"
       @click="spin"
     >
-      {{ isSpinning ? 'Choosing...' : 'Spin the wheel' }}
+      {{ isSpinning ? t('spin.choosing') : t('spin.spin') }}
     </button>
 
-    <p class="probability-note">Less-completed activities have a bigger chance.</p>
+    <p class="probability-note">{{ t('spin.note') }}</p>
 
     <button
       type="button"
@@ -107,7 +108,7 @@ const completeSelected = async () => {
       :disabled="!spinListStore.selectedItem || isSpinning"
       @click="completeSelected"
     >
-      ✓ Mark as completed
+      {{ t('spin.complete') }}
     </button>
   </section>
 </template>
