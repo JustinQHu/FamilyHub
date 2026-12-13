@@ -4,6 +4,7 @@
 # Sets up backend with SQLite database for local development
 
 set -e
+cd "$(dirname "${BASH_SOURCE[0]}")"
 
 echo "🚀 FamilyHub Backend - Local Development Setup"
 echo "=============================================="
@@ -66,12 +67,20 @@ echo "✅ Dependencies installed"
 
 # Initialize database
 echo ""
-echo "🗄️  Initializing SQLite database..."
+echo "🗄️  Migrating and checking the local SQLite database..."
 python -c "
-from app.database import init_db
-from app import models  # Import models to register them with SQLAlchemy
+from pathlib import Path
+from alembic import command
+from alembic.config import Config
+from app.database import engine, init_db
+from app import models
+
+if engine.url.get_backend_name() != 'sqlite' or not engine.url.database or engine.url.database == ':memory:' or engine.url.query.get('mode') == 'memory':
+    raise SystemExit('Local setup requires a file-based SQLite DATABASE_URL. Check src/backend/.env and your environment.')
+
 init_db()
-print('✅ Database initialized at: familyhub.db')
+command.check(Config('alembic.ini'))
+print('✅ Database schema is up to date at:', Path(engine.url.database).resolve())
 "
 
 # Show summary
@@ -91,8 +100,7 @@ echo "   3. Set the same BACKEND_API_KEY in the Vite server environment, start"
 echo "      the frontend, then visit http://localhost:5173/docs"
 echo ""
 echo "📊 Database:"
-echo "   Location: src/backend/familyhub.db"
-echo "   Type: SQLite (local file-based)"
+echo "   Type: SQLite (local file-based; path shown above)"
 echo ""
 echo "🧪 Run tests:"
 echo "   pytest -v"

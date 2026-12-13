@@ -127,9 +127,6 @@ In the first terminal:
 
 ```bash
 cd src/backend
-python3 -m venv venv
-source venv/bin/activate
-python -m pip install -r requirements.txt
 test -f .env || cp .env.example .env
 ```
 
@@ -140,18 +137,30 @@ and set `DEBUG=True`, `DATABASE_URL=sqlite:///./familyhub.db`, and
 Use secrets only for local development; never commit them or reuse production
 secrets. Keep `AUTO_MIGRATE` unset or set to `True`.
 
-### 3. Start the backend
-
-Still in `src/backend`, with the virtual environment active:
+Back up any existing local database first, then run:
 
 ```bash
+bash setup-local.sh
+```
+
+The script creates or reuses the virtual environment, installs backend
+dependencies, applies pending migrations, and checks the resulting schema
+against the current models. It accepts a file-based SQLite `DATABASE_URL`;
+it stops rather than silently deleting data if the schema cannot be reconciled.
+It can also be run from the repository root as `bash src/backend/setup-local.sh`.
+
+### 3. Start the backend
+
+Still in `src/backend`, activate the virtual environment and start the server:
+
+```bash
+source venv/bin/activate
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Startup applies pending Alembic migrations and creates the local database at
-`src/backend/familyhub.db` if needed. Back up an existing database before
-upgrading it. Keep this terminal open; registration emails and verification
-codes appear in its logs when the console email provider is selected.
+Startup also applies pending Alembic migrations. Keep this terminal open;
+registration emails and verification codes appear in its logs when the console
+email provider is selected.
 
 ### 4. Set up and start the frontend
 
@@ -189,8 +198,9 @@ prefix the backend key with `VITE_` or put it in browser code.
 
 If Vite chooses another port, use the URL it prints; update `FRONTEND_URL` in
 the backend `.env` if testing invitation links. Stop each server with
-`Ctrl+C`. For later runs, activate the backend virtual environment and repeat
-steps 3–4, skipping `npm ci` unless dependencies have changed.
+`Ctrl+C`. For later runs, repeat steps 3–4, skipping `npm ci` unless frontend
+dependencies have changed. Rerun the setup script after backend dependency or
+schema changes, backing up an existing database first.
 
 ### Troubleshooting
 
@@ -206,6 +216,8 @@ steps 3–4, skipping `npm ci` unless dependencies have changed.
   backend terminal, not the browser or email inbox.
 - **Migration fails:** do not delete the database. Back it up and review the
   error and [migration guidance](DEPLOYMENT.md#updates-backups-and-rollback).
+  A database with soft-deleted activities from the earlier replaced revision
+  requires a retention decision before it can be migrated.
 
 ## 📦 Project Structure
 
