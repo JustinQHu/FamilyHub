@@ -204,21 +204,43 @@ SECRET_KEY=replace_with_long_random_secret
 FRONTEND_URL=https://familyhub.example.com
 CORS_ORIGINS=["https://familyhub.example.com"]
 EMAIL_PROVIDER=smtp
-EMAILS_FROM_EMAIL=noreply@example.com
-SMTP_HOST=smtp.example.com
+EMAILS_FROM_EMAIL=verified-sender@example.com
+SMTP_HOST=smtp-relay.brevo.com
 SMTP_PORT=587
 SMTP_USE_TLS=True
-SMTP_USER=replace_with_smtp_username
-SMTP_PASSWORD=replace_with_smtp_password
+SMTP_USER=replace_with_brevo_smtp_login
+SMTP_PASSWORD=replace_with_brevo_smtp_key
 ```
 
 Replace every placeholder. Generate independent secrets with `openssl rand
 -hex 32`; the PostgreSQL password must be the same in `POSTGRES_PASSWORD` and
 `DATABASE_URL`. If using a password containing URL-special characters, encode
-it in the URL. Configure a real SMTP provider or use `EMAIL_PROVIDER=sendgrid`
-with `SENDGRID_API_KEY`. Verify actual delivery before relying on registration
-or invitations. Do not commit the file or place its contents in the workflow.
+it in the URL. Do not commit the file or place its contents in the workflow.
 Compose forces `DEBUG=False` and does not publish PostgreSQL's port.
+
+#### Configure Brevo transactional email
+
+1. Create a Brevo account and enable transactional email sending. Add and
+   authenticate your sending domain, then create a verified sender in Brevo.
+   Set `EMAILS_FROM_EMAIL` to that sender's address.
+2. Open Brevo's [SMTP settings](https://app.brevo.com/settings/keys/smtp).
+   Copy the **SMTP login** to `SMTP_USER` and create an **SMTP key** for
+   `SMTP_PASSWORD`. The SMTP login may differ from your Brevo account email;
+   the SMTP key is not your account password or an API key.
+3. Use the host and port shown above with `SMTP_USE_TLS=True` (STARTTLS).
+   Brevo also supports port `2525` if port `587` is blocked. Port `465` uses
+   implicit TLS and is not supported by this SMTP configuration.
+4. Save `.env.production` with mode `600`. Deploy or redeploy with the
+   workflow so the backend container picks up the changes. Never put the SMTP
+   key in GitHub, source files, screenshots, or shared logs.
+5. After deployment, request a registration or sign-in verification code at
+   the app and confirm it arrives in your inbox. Check spam and Brevo's
+   transactional logs if needed; a successful health check does not verify
+   email delivery.
+
+See [Brevo's SMTP instructions](https://help.brevo.com/hc/en-us/articles/7924908994450-Send-transactional-emails-using-Brevo-SMTP)
+for account and sender requirements. The existing generic SMTP and SendGrid
+providers remain available for other deployments.
 
 ### 3. Configure GitHub
 
@@ -360,57 +382,95 @@ separately. Never use `docker compose down -v` on production data.
 
 ## Frontend: Cloudflare Workers
 
-**Prerequisites**: Node.js and npm compatible with the SPA, Wrangler
-authenticated to the target Cloudflare account (`wrangler login`), and a
-running HTTPS FastAPI backend reachable from Cloudflare.
+The [Cloudflare workflow](.github/workflows/deploy-cloudflare-workers.yml)
+deploys the **live production Worker** only when manually started; pushes do
+not deploy, and this workflow does not create previews or GitHub releases.
+It installs the SPA dependencies, tests the backend proxy, builds the SPA and
+Functions, and deploys the Worker. It does not currently run the entire
+frontend suite: several older tests need their imports updated after the
+repository reorganization.
 
-The root `wrangler.jsonc` names the Worker `familyplanner`, points its entry to
-`.wrangler/functions/index.js`, and serves the root `dist/` directory through
-the `ASSETS` binding. `run_worker_first` routes requests through the Functions
-middleware before serving assets. The Functions use Pages-style routing, but
-are compiled and deployed as a **Worker**, not as a Pages project.
+The root `wrangler.jsonc` names the Worker `familyplanner`. The workflow builds
+the Pages-style Functions into a Worker entry and serves the SPA through its
+`ASSETS` binding; this is a **Worker deployment**, not a Pages project.
+The configured SPA fallback supports refreshing client-side routes.
 
-For direct navigation to SPA routes such as `/login`, add
-`"not_found_handling": "single-page-application"` inside the `assets` object
-in `wrangler.jsonc`. The checked-in configuration does not currently set this
-option; without an SPA fallback, refreshing a client-side route can return 404.
-Keep `binding`, `directory`, and `run_worker_first` in that object.
+### 1. Prepare the backend and Cloudflare account
 
-From the repository root, build both the SPA assets and the Worker entry:
+1. Complete the backend deployment and HTTPS setup above. From your Mac,
+   verify the public endpoint:
+
+   ```bash
+   curl --fail https://api.familyhub.justinhu.org/api/health
+   ```
+
+   Replace the hostname if yours differs. Fix DNS, firewall or certificate
+   errors before proceeding.
+2. Sign in to the intended Cloudflare account, enable Workers and choose a
+   `workers.dev` subdomain if prompted. Note the **Account ID** on the
+   Workers & Pages overview page.
+3. Create an [API token](https://dash.cloudflare.com/profile/api-tokens) using
+   the **Edit Cloudflare Workers** template, scoped to the intended account.
+   Save it securely. See Cloudflare's
+   [CI/CD token guidance](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/).
+
+### 2. Configure GitHub Actions
+
+In the GitHub repository, open **Settings → Secrets and variables → Actions**:
+
+1. Under **Secrets**, add a repository secret named `CLOUDFLARE_API_TOKEN`
+   containing the Cloudflare API token.
+2. Under **Variables**, add a repository variable named
+   `CLOUDFLARE_ACCOUNT_ID` containing the account ID.
+
+The workflow reads repository-level values; the backend's `production`
+environment secrets are separate. Do not paste the token into logs, source
+files, or the GitHub variable field. If these entries already exist, verify
+they correspond to the intended account; replace the token if necessary.
+
+### 3. Run the production deployment
+
+1. Commit and push the updated workflow and configuration. GitHub requires the
+   workflow file on the default branch for manual dispatch.
+2. In GitHub, open **Actions → Deploy to Cloudflare Workers → Run workflow**.
+   Select the trusted branch or tag to deploy, then select **Run workflow**.
+   This immediately targets the live `familyplanner` Worker after the build
+   and tests pass.
+3. Open the run and confirm all steps succeed. Record the selected commit SHA
+   and Worker URL from the deployment output. To deploy again, repeat these
+   steps. For rollback, select a previous deployment in the Cloudflare dashboard
+   and follow its rollback controls. Confirm the selected version is
+   compatible with the current backend.
+
+Alternatively, run from a machine authenticated to GitHub:
 
 ```bash
-npm ci --prefix src/spa
-# This clears and rebuilds the root dist/ output directory.
-npm run build --prefix src/spa -- --outDir ../../dist --emptyOutDir
-cp -R public/. dist/
-wrangler pages functions build functions --outdir .wrangler/functions
-wrangler deploy
+gh workflow run deploy-cloudflare-workers.yml --ref main
 ```
 
-`pages functions build` **only compiles** the Functions into a Worker entry.
-`wrangler deploy` deploys that entry and `dist/` using the root configuration;
-do not use `wrangler pages deploy`. The ordinary `npm run build` instead writes
-to `src/spa/dist/`, which is not the configured Worker assets directory. Rebuild
-both outputs before every deployment so stale generated files are not deployed.
+### 4. Set the backend URL
 
-Set `BACKEND_URL` (for example `https://api.yourdomain.com`) in the Worker's
-**Settings → Variables and Secrets** for each deployed Worker environment.
-The middleware forwards `/api/*`, including cookies, to this backend. Leave
-`VITE_API_URL` unset so browser API requests remain same-origin. The
-configuration's `keep_vars: true` preserves dashboard-managed variables when
-deploying.
+In Cloudflare, open **Workers & Pages → familyplanner → Settings → Variables
+and Secrets**, add the plaintext variable `BACKEND_URL` with the HTTPS backend
+origin, for example `https://api.familyhub.justinhu.org`, and deploy/save the
+configuration as prompted. On the first deployment, create this variable
+immediately after the Worker appears; API requests will not reach FastAPI
+until it is set. The Worker's `keep_vars: true` preserves dashboard-managed
+variables on later deployments. Leave `VITE_API_URL` unset so browser requests
+stay same-origin.
 
-After deployment, open the assigned `workers.dev` address or add a custom
-domain under the Worker's **Settings → Domains & Routes**. Verify that `/`,
-`/login`, and `/planner/` load, and that `/api/account` reaches FastAPI. A
-`401` from the account endpoint can be normal when signed out; a `502` indicates
-the proxy could not reach the backend. If `/api/account` does not return the
-FastAPI response, check `BACKEND_URL`.
+### 5. Verify the Worker
 
-The repository includes `.github/workflows/deploy-cloudflare-workers.yml`, which
-intends to deploy pushes to `main` and upload manually requested previews. It
-currently needs updating before it can reliably deploy this SPA: its root
-`npm ci` has no root lockfile, and it does not generate the Worker entry or root
-asset output described above. Do not rely on it until its build steps are fixed.
-Preview Workers must use the intended backend; otherwise previews can affect
-production data.
+1. Open the deployed `workers.dev` URL, or add a custom domain under the
+   Worker's **Settings → Domains & Routes**.
+2. Visit `/`, `/login`, and `/planner/` and refresh each page.
+3. Request `/api/health` through the Worker, replacing the example URL:
+
+   ```bash
+   curl --fail https://YOUR_WORKER_URL/api/health
+   ```
+
+4. Test sign-in and email delivery. A `401` from `/api/account` is normal
+   when signed out; a `502` means the proxy could not reach the backend. If
+   API calls fail, check `BACKEND_URL`, backend HTTPS, and the workflow and
+   Worker logs.

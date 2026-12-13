@@ -50,7 +50,7 @@ It supports **multi-tenant email authentication** with family management and inv
 
 ### Tech Stack
 
-**Backend**: Python 3.11+, FastAPI, SQLAlchemy (SQLite / PostgreSQL), Alembic, Pydantic, Uvicorn, passlib/bcrypt (password hashing), slowapi (rate limiting), SendGrid/SMTP (email), pytest
+**Backend**: Python 3.11+, FastAPI, SQLAlchemy (SQLite / PostgreSQL), Alembic, Pydantic, Uvicorn, passlib/bcrypt (password hashing), slowapi (rate limiting), Brevo/SMTP or SendGrid (email), pytest
 
 **Frontend**: Vue 3 (Composition API), Vite, Pinia, plain JavaScript, Web Audio API (Sound Space), Media Session API (lock-screen controls)
 
@@ -247,11 +247,16 @@ CORS_ORIGINS=["http://localhost:5173", "http://localhost:8000"]
 
 # Email: console (prints codes in the backend log), sendgrid, or smtp
 EMAIL_PROVIDER=console
-SMTP_HOST=smtp.gmail.com
+SMTP_HOST=smtp-relay.brevo.com
 SMTP_PORT=587
-SMTP_USER=your-email@gmail.com
-SMTP_PASSWORD=your-app-password
+SMTP_USE_TLS=True
+SMTP_USER=your-brevo-smtp-login
+SMTP_PASSWORD=your-brevo-smtp-key
+EMAILS_FROM_EMAIL=verified-sender@example.com
 ```
+
+For Brevo, set `EMAIL_PROVIDER=smtp` and use the SMTP login and SMTP key, not
+an API key. Console remains the local development default.
 
 See [.env.example](src/backend/.env.example) for all options and [DEPLOYMENT.md](DEPLOYMENT.md) for production values (including `BACKEND_URL` for the Cloudflare proxy).
 

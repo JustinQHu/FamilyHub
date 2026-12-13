@@ -1,89 +1,45 @@
 name: Deploy to Cloudflare Workers
 
-env:
-  APP_VERSION: "1.1.0"
-
 on:
   workflow_dispatch:
-    inputs:
-      source_ref:
-        description: Branch, tag, or commit SHA to build and deploy to preview
-        required: true
-        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: cloudflare-workers-${{ github.event_name == 'workflow_dispatch' && 'manual-version' || 'main' }}
-  cancel-in-progress: true
+  group: cloudflare-workers-production
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    outputs:
-      app_version: ${{ steps.app_version.outputs.value }}
     steps:
-      - name: Check out repository
+      - name: Check out selected revision
         uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.source_ref || github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 26
+          node-version: 24
           cache: npm
+          cache-dependency-path: src/spa/package-lock.json
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Install frontend dependencies
+        run: npm ci --prefix src/spa
 
-      - name: Run tests
-        run: npm test
+      - name: Test backend proxy
+        run: node --test tests/spa/proxy.test.js
 
-      - name: Build site
-        run: npm run build
-
-      - name: Deploy production Worker
-        if: github.event_name == 'push'
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy --env=""
-
-      - name: Upload preview version
-        if: github.event_name == 'workflow_dispatch'
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          command: versions upload --preview-alias manual-preview
-
-      - name: Expose app version
-        id: app_version
-        run: echo "value=$APP_VERSION" >> "$GITHUB_OUTPUT"
-
-  release:
-    name: Create GitHub release
-    needs: deploy
-    if: github.event_name == 'push' && needs.deploy.outputs.app_version != ''
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Create GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          APP_VERSION: ${{ needs.deploy.outputs.app_version }}
+      - name: Build SPA assets
         run: |
-          if gh release view "$APP_VERSION" >/dev/null 2>&1; then
-            echo "Release $APP_VERSION already exists; skipping."
-            exit 0
-          fi
+          npm run build --prefix src/spa -- --outDir ../../dist --emptyOutDir
+          cp -R public/. dist/
 
-          gh release create "$APP_VERSION" \
-            --target "$GITHUB_SHA" \
-            --title "$APP_VERSION" \
-            --generate-notes
+      - name: Build and deploy production Worker
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          command: |
+            pages functions build functions --outdir .wrangler/functions
+            deploy
