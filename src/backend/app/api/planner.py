@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.schemas import PlannerResponse, PlannerUpdate, PlannerState
 from app.models import FamilyPlanner, FamilyMembership
-from app.depends import get_current_user, get_current_family
+from app.depends import get_current_user, get_current_family, require_family_owner
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +17,7 @@ router = APIRouter()
 
 @router.get("/planner")
 async def get_planner(
-    auth_data: dict = Depends(get_current_family),
+    auth_data: dict = Depends(require_family_owner),
     db: Session = Depends(get_db)
 ):
     """
@@ -70,7 +70,7 @@ async def get_planner(
 async def update_planner(
     planner_update: PlannerUpdate,
     expected_revision: int = None,
-    auth_data: dict = Depends(get_current_family),
+    auth_data: dict = Depends(require_family_owner),
     db: Session = Depends(get_db)
 ):
     """

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, DateTime, Text, Boolean, ForeignKey, Enum, UniqueConstraint
+from sqlalchemy import Column, String, Integer, DateTime, Text, Boolean, ForeignKey, Enum, UniqueConstraint, true
 from sqlalchemy.orm import relationship
 from datetime import datetime
 import uuid
@@ -162,7 +162,15 @@ class FamilyApp(Base):
     template = Column(String(30), nullable=False)
     name = Column(String(100), nullable=False)
     legacy_sound_settings = Column(Boolean, nullable=False, default=False)
+    all_members = Column(Boolean, nullable=False, default=True, server_default=true())
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class FamilyAppAccess(Base):
+    __tablename__ = "family_app_access"
+
+    app_id = Column(String(36), ForeignKey("family_apps.id", ondelete="CASCADE"), primary_key=True)
+    membership_id = Column(String(36), ForeignKey("family_memberships.id", ondelete="CASCADE"), primary_key=True)
 
 
 class PlannerItem(Base):

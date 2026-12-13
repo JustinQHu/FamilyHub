@@ -13,6 +13,7 @@ It supports **multi-tenant email authentication** with family management and inv
 - **Email Registration**: Verify email with a code, set a name and password, then create or join families
 - **Family Isolation**: Each Family Space and each planner instance has isolated data
 - **App Store**: Owners can add multiple named instances of each app template
+- **App Access**: Owners choose all members or selected members for each app instance
 - **Account Management**: Users can manage account, families, and invitations
 - **Sound Space Settings**: Stored locally in browser (not synced)
 
@@ -72,7 +73,9 @@ The SPA supports English and Chinese (中文). Choose a language from the profil
 ### Family Management
 
 - Create families and invite other users by email
-- New Family Spaces start empty. The owner can browse the App Store and add named app instances; members can open them.
+- New Family Spaces start empty. Owners add named app instances and choose whether all members or selected members can open each one. Owners can change access from the app card.
+- Owners always have access. New members automatically receive access to apps shared with all members, but not apps shared with selected members. Existing apps remain shared with all members after migration.
+- Members with access can add, complete, and reset planner activities; only owners can edit or delete them.
 - A family can add multiple instances of a template; each Activity Planner has its own isolated data
 - Switch between families you are a member of
 - Accept/reject family invitations
@@ -108,7 +111,7 @@ Direct visits and refreshes work at each URL. Existing `/planner/` and `/sleep/`
 
 Sound can continue when visiting App Home or the App Store, or while locking the screen. Opening another app instance, switching families, logging out, or closing the app stops playback. Lock-screen media controls are available on supported devices.
 
-**Browser-local storage**: Settings are stored separately per Sound Space instance in the browser, not shared through the backend or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them. Existing spaces' original Sound Space can read the previous device-local settings.
+**Browser-local storage**: Settings are stored separately per Sound Space instance in the browser, not shared through the backend or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them. Existing spaces' original Sound Space can read the previous device-local settings. Access is rechecked while the app is open, but revoking access cannot erase previously saved local settings or guarantee that offline playback stops immediately.
 
 ## 🚀 Local Development
 

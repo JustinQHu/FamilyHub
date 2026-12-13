@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.schemas import ApplianceResponse, ApplianceToggle
 from app.models import Appliance, FamilyAppliance, FamilyMembership
-from app.depends import get_current_user, get_current_family
+from app.depends import get_current_user, get_current_family, require_family_owner
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
@@ -92,7 +92,7 @@ async def get_family_appliances(
 async def toggle_appliance(
     appliance_id: str,
     toggle: ApplianceToggle,
-    auth_data: dict = Depends(get_current_family),
+    auth_data: dict = Depends(require_family_owner),
     db: Session = Depends(get_db)
 ):
     """

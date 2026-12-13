@@ -19,15 +19,17 @@ the user's session cookie.
 - `POST /api/account/invite-member` - Invite user to family
 - `POST /api/account/join-family` - Accept family invitation
 
-### Planner
+### Legacy family-wide planner
+- These endpoints are owner-only in account mode and do not provide per-app isolation.
 - `GET /api/planner` - Get current planner state
 - `PUT /api/planner` - Update planner state (with revision control)
 
 ### Planner Items (Advanced) ✅ NEW
 Planner item endpoints accept `app_id` as a query parameter. It must identify
-an Activity Planner in the active Family Space; it may be omitted only when
-that space has exactly one Activity Planner. Existing item IDs cannot be used
-through another planner instance.
+an accessible Activity Planner in the active Family Space; it may be omitted
+only when exactly one planner is accessible to the caller. Existing item IDs
+cannot be used through another planner instance. Only owners can edit or delete
+items; members with app access can create, complete and reset them.
 
 - `POST /api/planner/items` - Create item
 - `GET /api/planner/items` - List items (filter: status=pending/completed)
@@ -39,8 +41,15 @@ through another planner instance.
 
 ### App Store and Family Apps
 - `GET /api/app-catalog` - List available app templates (requires a family session)
-- `GET /api/family/apps` - List app instances in the active Family Space
-- `POST /api/family/apps` - Add an instance (owner only), with `{"template":"activity-planner","name":"Meals"}` or template `sound-space`
+- `GET /api/family/apps` - List accessible app instances in the active Family Space
+- `GET /api/family/members` - List members available for app access selection (owner only); IDs are membership IDs
+- `POST /api/family/apps` - Add an instance (owner only), for example `{"template":"activity-planner","name":"Meals","accessMode":"selected","memberIds":["membership-id"]}`. Omitted access defaults to `all`.
+- `PUT /api/family/apps/{id}/access` - Change access (owner only), with `{"accessMode":"all","memberIds":[]}` or `{"accessMode":"selected","memberIds":["membership-id"]}`
+
+Owners always have access. `all` includes future members; `selected` grants
+access only to the listed current members. Existing apps migrate to `all`.
+The server checks access on each planner request. Sound Space settings and
+playback are device-local and cannot be remotely erased.
 
 New Family Spaces start empty. A migration adds one instance of each app to
 existing spaces and assigns their existing planner items and completion history
@@ -51,7 +60,7 @@ backup guidance before applying migrations.
 ### Appliances
 - `GET /api/appliances` - Get appliance catalog
 - `GET /api/family/appliances` - Get family's enabled appliances
-- `POST /api/appliances/toggle` - Enable/disable appliance
+- `POST /api/family/appliances/{id}/toggle` - Enable/disable appliance (owner only)
 
 **Interactive API Docs**: http://localhost:5173/docs through the local Vite proxy
 
@@ -74,8 +83,8 @@ backup guidance before applying migrations.
 
 ### Planner
 
-- `GET /api/planner` - Get family planner state
-- `PUT /api/planner` - Update family planner state (with revision control)
+- `GET /api/planner` - Get legacy family planner state (owner only)
+- `PUT /api/planner` - Update legacy family planner state (owner only, with revision control)
 
 ### Appliances
 

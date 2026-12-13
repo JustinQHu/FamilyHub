@@ -19,7 +19,8 @@ const props = defineProps({
   count: {
     type: Number,
     default: 0
-  }
+  },
+  canManage: { type: Boolean, default: true }
 })
 
 const isEditing = ref(false)
@@ -76,7 +77,7 @@ const handleDelete = async () => {
         <span class="item-name">{{ name }}</span>
         <span class="count-badge">{{ t('todo.done', { count }) }}</span>
       </div>
-      <div class="item-actions">
+      <div v-if="canManage" class="item-actions">
         <button
           type="button"
           class="edit-button edit-icon-button"

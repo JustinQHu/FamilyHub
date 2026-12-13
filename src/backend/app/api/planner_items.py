@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List
 
 from app.database import get_db
-from app.depends import get_current_user, get_current_family, get_planner_app
+from app.depends import get_current_user, get_current_family, get_planner_app, require_family_owner
 from app.crud import (
     create_planner_item, get_planner_item, get_family_planner_items,
     update_planner_item, delete_planner_item, mark_planner_item_complete,
@@ -145,7 +145,8 @@ def update_item(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     family_info = Depends(get_current_family),
-    planner_app = Depends(get_planner_app)
+    planner_app = Depends(get_planner_app),
+    owner = Depends(require_family_owner)
 ):
     """Update a planner item."""
     family = family_info["family"]
@@ -267,7 +268,8 @@ def delete_item(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     family_info = Depends(get_current_family),
-    planner_app = Depends(get_planner_app)
+    planner_app = Depends(get_planner_app),
+    owner = Depends(require_family_owner)
 ):
     """Delete a planner item."""
     family = family_info["family"]

@@ -6,7 +6,8 @@ import { t } from '../services/i18n.js'
 
 const props = defineProps({
   sync: { type: Object, required: true },
-  appName: { type: String, default: '' }
+  appName: { type: String, default: '' },
+  canManage: { type: Boolean, default: true }
 })
 const {
   isReady,
@@ -58,7 +59,7 @@ const reloadPage = () => window.location.reload()
       </div>
 
       <main class="planner-grid">
-        <TodoList />
+        <TodoList :can-manage="canManage" />
         <Spinner />
         <CompletedList />
       </main>

@@ -1,20 +1,28 @@
 <script setup>
 import { onMounted, ref } from 'vue'
-import { addFamilyApp, getAppCatalog } from '../services/familyApps.js'
+import { addFamilyApp, getAppCatalog, getFamilyMembers } from '../services/familyApps.js'
+import AppAccessFields from '../components/AppAccessFields.vue'
 import { t } from '../services/i18n.js'
 
-defineProps({ isOwner: { type: Boolean, default: false } })
+const props = defineProps({ isOwner: { type: Boolean, default: false } })
 const catalog = ref([])
 const names = ref({})
+const access = ref({})
+const members = ref([])
 const error = ref('')
 const loading = ref(true)
 const adding = ref('')
 
 onMounted(async () => {
   try {
-    catalog.value = await getAppCatalog()
+    const [available, familyMembers] = await Promise.all([
+      getAppCatalog(), props.isOwner ? getFamilyMembers() : Promise.resolve([])
+    ])
+    catalog.value = available
+    members.value = familyMembers
     for (const app of catalog.value) {
       names.value[app.id] = t(app.id === 'activity-planner' ? 'nav.planner' : 'nav.sound')
+      access.value[app.id] = { mode: 'all', memberIds: [] }
     }
   } catch (problem) {
     error.value = problem instanceof Error ? problem.message : t('common.somethingWrong')
@@ -27,7 +35,10 @@ async function add(app) {
   adding.value = app.id
   error.value = ''
   try {
-    await addFamilyApp(app.id, names.value[app.id])
+    const { mode, memberIds } = access.value[app.id]
+    await addFamilyApp(app.id, names.value[app.id], {
+      accessMode: mode, memberIds: mode === 'selected' ? memberIds : []
+    })
     window.location.assign('/app')
   } catch (problem) {
     error.value = problem instanceof Error ? problem.message : t('common.somethingWrong')
@@ -50,6 +61,8 @@ async function add(app) {
         <form v-if="isOwner" @submit.prevent="add(app)">
           <label :for="`name-${app.id}`">{{ t('store.instanceName') }}</label>
           <input :id="`name-${app.id}`" v-model.trim="names[app.id]" required maxlength="100">
+          <AppAccessFields v-model:mode="access[app.id].mode" v-model:member-ids="access[app.id].memberIds"
+            :members="members" :group="`access-${app.id}`" />
           <button type="submit" :disabled="Boolean(adding) || !names[app.id]">{{ t('store.add') }}</button>
         </form>
       </article>

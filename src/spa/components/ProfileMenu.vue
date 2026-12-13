@@ -103,7 +103,7 @@ async function invite() {
         <small>{{ account.email }}</small>
         <small v-if="account.activeFamily">{{ account.activeFamily.name }} · {{ roleLabel(account.activeFamily.role) }}</small>
       </div>
-      <div v-if="account.families?.length > 1" class="families" role="group" :aria-label="t('profile.switchFamilyLabel')">
+      <div v-if="account.families?.length > 1 || (!account.activeFamily && account.families?.length)" class="families" role="group" :aria-label="t('profile.switchFamilyLabel')">
         <small>{{ t('profile.switchFamily') }}</small>
         <button v-for="family in account.families" :key="family.id" type="button" role="menuitemradio"
           :aria-checked="family.id === account.activeFamily?.id" :disabled="working || busy" @click="switchFamily(family.id)">

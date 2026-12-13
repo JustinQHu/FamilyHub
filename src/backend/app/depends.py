@@ -5,7 +5,7 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import User, FamilySession, FamilyMembership, FamilyApp
+from app.models import User, FamilySession, FamilyMembership, FamilyApp, FamilyAppAccess
 
 
 async def get_current_session(
@@ -52,12 +52,11 @@ async def get_current_user(
 
 
 def find_active_membership(db: Session, user_id: str, session_obj: FamilySession):
-    """Membership for the session's chosen family, else the most recently joined one."""
+    """Return the chosen membership, or the latest when no family has been chosen."""
     query = db.query(FamilyMembership).filter(FamilyMembership.user_id == user_id)
     if session_obj.active_family_id:
         chosen = query.filter(FamilyMembership.family_id == session_obj.active_family_id).first()
-        if chosen:
-            return chosen
+        return chosen
     return query.order_by(FamilyMembership.created_at.desc()).first()
 
 
@@ -74,6 +73,8 @@ async def get_current_family(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User has no families"
         )
+    if membership.role not in ("owner", "member"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid family role")
 
     return {
         "family": membership.family,
@@ -102,6 +103,17 @@ async def require_family_owner(
     }
 
 
+def accessible_apps(query, membership: FamilyMembership, db: Session):
+    if membership.role == "owner":
+        return query
+    return query.filter(
+        (FamilyApp.all_members == True) |
+        FamilyApp.id.in_(
+            db.query(FamilyAppAccess.app_id).filter(FamilyAppAccess.membership_id == membership.id)
+        )
+    )
+
+
 async def get_planner_app(
     app_id: str | None = None,
     family_info: dict = Depends(get_current_family),
@@ -112,6 +124,7 @@ async def get_planner_app(
         FamilyApp.family_id == family_info["family"].id,
         FamilyApp.template == "activity-planner",
     )
+    query = accessible_apps(query, family_info["membership"], db)
     if app_id is not None:
         app = query.filter(FamilyApp.id == app_id).first()
         if not app:

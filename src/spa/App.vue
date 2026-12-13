@@ -22,6 +22,7 @@ const syncStore = useSyncStore()
 const mode = ref('loading')
 const account = ref(null)
 const accountError = ref('')
+const accessNotice = ref('')
 const apps = ref([])
 const currentApp = ref(null)
 const sync = usePlannerSync()
@@ -30,6 +31,8 @@ const currentPage = ref('landing') // landing | login | register | app | planner
 const hasFamily = computed(() => mode.value === 'legacy' || Boolean(account.value?.activeFamily))
 const showShell = computed(() => ['app', 'planner', 'sleep', 'store'].includes(currentPage.value) && hasFamily.value)
 const busy = computed(() => status.value === 'pending' || status.value === 'saving')
+let accessTimer
+let checkingAccess = false
 
 
 function pageForPath(path) {
@@ -97,8 +100,48 @@ async function initializeStores() {
   }
 }
 
+function updateAppAccess(updated) {
+  const index = apps.value.findIndex(app => app.id === updated.id)
+  if (index !== -1) apps.value.splice(index, 1, updated)
+}
+
+async function refreshAccess() {
+  if (checkingAccess || mode.value !== 'accounts' || !account.value?.activeFamily) return
+  checkingAccess = true
+  try {
+    const updated = await getFamilyApps()
+    apps.value = updated
+    if (currentApp.value && !updated.some(app => app.id === currentApp.value.id)) {
+      currentApp.value = null
+      setPlannerAppId(null)
+      window.history.replaceState(null, '', '/app')
+      updatePage()
+      accessNotice.value = t('access.revoked')
+    }
+  } catch (error) {
+    accessNotice.value = error instanceof Error ? error.message : t('access.checkFailed')
+    if ([401, 403, 404].includes(error?.status)) {
+      apps.value = []
+      currentApp.value = null
+      setPlannerAppId(null)
+      try {
+        const result = await getAccount()
+        account.value = result.account ?? null
+      } catch (accountProblem) {
+        accessNotice.value = accountProblem instanceof Error ? accountProblem.message : t('access.checkFailed')
+      }
+      window.history.replaceState(null, '', '/app')
+      updatePage()
+    }
+  } finally {
+    checkingAccess = false
+  }
+}
+
 onMounted(async () => {
   window.addEventListener('popstate', updatePage)
+  window.addEventListener('focus', refreshAccess)
+  accessTimer = window.setInterval(refreshAccess, 30000)
   try {
     const result = await getAccount()
     mode.value = result.mode
@@ -117,7 +160,11 @@ onMounted(async () => {
     mode.value = 'error'
   }
 })
-onUnmounted(() => window.removeEventListener('popstate', updatePage))
+onUnmounted(() => {
+  window.removeEventListener('popstate', updatePage)
+  window.removeEventListener('focus', refreshAccess)
+  window.clearInterval(accessTimer)
+})
 </script>
 
 <template>
@@ -127,6 +174,7 @@ onUnmounted(() => window.removeEventListener('popstate', updatePage))
   <AuthPage v-else-if="currentPage === 'login' || currentPage === 'register'" :key="currentPage" :mode="currentPage" />
   <div v-else-if="currentPage === 'app' && !hasFamily" class="solo">
     <ProfileMenu class="top-profile" :account="account" :busy="busy" :unsynced="status === 'error'" @logout="logout" />
+    <p v-if="accessNotice" class="access-notice" role="alert">{{ accessNotice }}</p>
     <AppHome :account="account" :busy="busy" :unsynced="status === 'error'" />
   </div>
   <div v-if="showShell" class="layout">
@@ -170,10 +218,12 @@ onUnmounted(() => window.removeEventListener('popstate', updatePage))
     </div>
     <div class="content">
       <ProfileMenu v-if="mode === 'accounts'" class="top-profile" :account="account" :busy="busy" :unsynced="status === 'error'" @logout="logout" />
+      <p v-if="accessNotice" class="access-notice" role="alert">{{ accessNotice }}</p>
       <AppHome v-if="currentPage === 'app' && mode === 'accounts'" :account="account"
-        :apps="apps" :busy="busy" :unsynced="status === 'error'" @navigate="navigate" />
+        :apps="apps" :busy="busy" :unsynced="status === 'error'" @navigate="navigate" @access-updated="updateAppAccess" />
       <AppStore v-if="currentPage === 'store'" :is-owner="account?.activeFamily?.role === 'owner'" />
-      <PlannerPage v-if="currentPage === 'planner'" :sync="sync" :app-name="currentApp?.name || ''" />
+      <PlannerPage v-if="currentPage === 'planner'" :sync="sync" :app-name="currentApp?.name || ''"
+        :can-manage="mode === 'legacy' || account?.activeFamily?.role === 'owner'" />
       <SleepPage v-if="mode === 'legacy' || currentApp?.template === 'sound-space'" v-show="currentPage === 'sleep'"
         :app-id="currentApp?.id || ''" :app-name="currentApp?.name || ''" :legacy-settings="currentApp?.legacySoundSettings || false" />
     </div>
@@ -187,6 +237,7 @@ onUnmounted(() => window.removeEventListener('popstate', updatePage))
 .top-profile { margin-top: 1.25rem; }
 .solo { padding-left: 1.25rem; padding-right: 1.25rem; }
 .startup { margin: 3rem auto; max-width: 32rem; padding: 1rem; color: var(--color-text); }
+.access-notice { padding: .8rem; color: var(--color-danger); }
 .layout { display: flex; min-height: 100vh; }
 /* The rail reserves the collapsed width; the sidebar expands over the content on hover or focus */
 .rail { position: relative; flex: 0 0 72px; }

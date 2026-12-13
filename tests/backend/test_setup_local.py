@@ -84,7 +84,7 @@ def test_setup_from_another_directory_and_repeat(local_setup):
     assert not (backend.parent / ".env").exists()
     engine = create_engine(url)
     with engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261213_03"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261213_04"
         assert not compare_metadata(MigrationContext.configure(connection), Base.metadata)
     engine.dispose()
 

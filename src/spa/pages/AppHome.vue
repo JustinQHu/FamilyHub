@@ -1,6 +1,8 @@
 <script setup>
 import { ref } from 'vue'
 import { accountAction } from '../services/account.js'
+import { getFamilyMembers, updateAppAccess } from '../services/familyApps.js'
+import AppAccessFields from '../components/AppAccessFields.vue'
 import { t } from '../services/i18n.js'
 
 const props = defineProps({
@@ -9,12 +11,51 @@ const props = defineProps({
   busy: { type: Boolean, default: false },
   unsynced: { type: Boolean, default: false }
 })
-defineEmits(['navigate'])
+const emit = defineEmits(['navigate', 'access-updated'])
 
 const familyName = ref('')
 const showForm = ref(false)
 const working = ref(false)
 const error = ref('')
+const members = ref([])
+const membersReady = ref(true)
+const accessApp = ref(null)
+const accessMode = ref('all')
+const memberIds = ref([])
+const accessError = ref('')
+const savingAccess = ref(false)
+
+async function manageAccess(app) {
+  accessError.value = ''
+  membersReady.value = false
+  try {
+    members.value = await getFamilyMembers()
+    accessApp.value = app.id
+    accessMode.value = app.accessMode
+    memberIds.value = [...app.memberIds]
+  } catch (problem) {
+    accessError.value = problem instanceof Error ? problem.message : t('common.somethingWrong')
+  } finally {
+    membersReady.value = true
+  }
+}
+
+async function saveAccess() {
+  savingAccess.value = true
+  accessError.value = ''
+  try {
+    const updated = await updateAppAccess(accessApp.value, {
+      accessMode: accessMode.value,
+      memberIds: accessMode.value === 'selected' ? memberIds.value : []
+    })
+    emit('access-updated', updated)
+    accessApp.value = null
+  } catch (problem) {
+    accessError.value = problem instanceof Error ? problem.message : t('common.somethingWrong')
+  } finally {
+    savingAccess.value = false
+  }
+}
 
 async function submit(action, values) {
   working.value = true
@@ -48,12 +89,24 @@ function signOut() {
     </header>
 
     <section v-if="account.activeFamily" class="tiles" :aria-label="t('home.tools')">
-      <a v-for="app in apps" :key="app.id" class="tile" :href="`/apps/${encodeURIComponent(app.id)}`">
-        <strong>{{ app.name }}</strong>
-        <span>{{ t(app.template === 'activity-planner' ? 'home.plannerDesc' : 'home.soundDesc') }}</span>
-      </a>
+      <article v-for="app in apps" :key="app.id" class="tile">
+        <a :href="`/apps/${encodeURIComponent(app.id)}`">
+          <strong>{{ app.name }}</strong>
+          <span>{{ t(app.template === 'activity-planner' ? 'home.plannerDesc' : 'home.soundDesc') }}</span>
+        </a>
+        <template v-if="account.activeFamily.role === 'owner'">
+          <button v-if="accessApp !== app.id" type="button" class="secondary" :disabled="!membersReady" @click="manageAccess(app)">{{ t('access.manage') }}</button>
+          <form v-else @submit.prevent="saveAccess">
+            <AppAccessFields v-model:mode="accessMode" v-model:member-ids="memberIds"
+              :members="members" :group="`manage-${app.id}`" />
+            <button type="submit" :disabled="savingAccess">{{ t('access.save') }}</button>
+            <button type="button" class="secondary" :disabled="savingAccess" @click="accessApp = null">{{ t('common.cancel') }}</button>
+          </form>
+        </template>
+      </article>
       <p v-if="!apps.length">{{ t('home.emptyApps') }}</p>
     </section>
+    <p v-if="accessError" class="error" role="alert">{{ accessError }}</p>
 
     <section v-if="account.invitations?.length" class="card invites" aria-labelledby="invites-heading">
       <h2 id="invites-heading">{{ t('home.invitesTitle') }}</h2>
@@ -95,6 +148,7 @@ header > p:not(.eyebrow) { color: var(--color-text-muted); font-size: 1.1rem; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-top: 2rem; }
 .tile { display: grid; gap: .5rem; padding: 1.5rem; border: 1px solid var(--color-border); border-radius: 18px; background: var(--color-surface); box-shadow: 0 12px 32px #22345810; text-decoration: none; }
 .tile:hover { border-color: var(--color-border-strong); }
+.tile a { display: grid; gap: .5rem; text-decoration: none; }
 .tile strong { color: var(--color-heading); font-size: 1.2rem; } .tile span { color: var(--color-text-muted); }
 .card { max-width: 430px; margin-top: 2rem; padding: 1.75rem; border: 1px solid var(--color-border); border-radius: 22px; background: var(--color-surface); }
 h2 { margin: 0; color: var(--color-heading); } .card p { color: var(--color-text-muted); }

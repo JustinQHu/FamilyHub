@@ -47,7 +47,7 @@ def test_fresh_database_and_repeated_upgrade(database):
     assert_upgrade_succeeds(migrate(url))
     assert_upgrade_succeeds(migrate(url))
     with engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261213_03"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261213_04"
         assert not compare_metadata(MigrationContext.configure(connection), Base.metadata)
 
 
@@ -62,7 +62,7 @@ def test_adopts_matching_database_without_losing_data(database):
     assert_upgrade_succeeds(migrate(url))
     with engine.connect() as connection:
         assert connection.execute(text("SELECT email FROM users WHERE id='test-user'")).scalar_one() == "user@example.com"
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261213_03"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261213_04"
 
 
 def test_existing_family_and_completions_are_migrated(database):
@@ -88,6 +88,21 @@ def test_existing_family_and_completions_are_migrated(database):
         assert rows[1].legacy_sound_settings
         assert connection.execute(text("SELECT app_id FROM planner_items WHERE id='item'")).scalar_one() == rows[0].id
         assert connection.execute(text("SELECT item_id FROM planner_item_completions WHERE id='completion'")).scalar_one() == "item"
+
+
+def test_existing_app_access_defaults_to_all(database):
+    url, engine = database
+    assert_upgrade_succeeds(migrate(url, BACKEND / "alembic.ini", "20261213_03"))
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO families (id, name, created_at) VALUES ('f', 'Family', '2020-01-01')"))
+        connection.execute(text(
+            "INSERT INTO family_apps (id, family_id, template, name, legacy_sound_settings, created_at) "
+            "VALUES ('a', 'f', 'sound-space', 'Sound', false, '2020-01-01')"
+        ))
+    assert_upgrade_succeeds(migrate(url))
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT all_members FROM family_apps WHERE id='a'")).scalar_one()
+        assert connection.execute(text("SELECT count(*) FROM family_app_access")).scalar_one() == 0
 
 
 @pytest.mark.parametrize("drift", ["partial", "missing_column", "missing_index", "missing_pk", "extra_check"])
@@ -139,7 +154,7 @@ def test_applies_later_revision_to_existing_database(database, tmp_path):
         "from alembic import op\n"
         "import sqlalchemy as sa\n"
         "revision = 'later'\n"
-        "down_revision = '20261213_03'\n"
+        "down_revision = '20261213_04'\n"
         "branch_labels = None\n"
         "depends_on = None\n"
         "def upgrade():\n"

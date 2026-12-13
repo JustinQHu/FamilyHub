@@ -5,6 +5,7 @@ import TodoListItem from './TodoListItem.vue'
 import { useTodoListStore } from '@/stores/TodoList'
 import { t } from '../services/i18n.js'
 const todoListStore = useTodoListStore()
+defineProps({ canManage: { type: Boolean, default: true } })
 </script>
 
 <template>
@@ -28,6 +29,7 @@ const todoListStore = useTodoListStore()
         :name="item.name"
         :count="item.count ?? 0"
         :index="index"
+        :can-manage="canManage"
       />
     </div>
 
