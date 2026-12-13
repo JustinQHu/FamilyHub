@@ -1,32 +1,15 @@
 import { errorMessage, jsonResponse } from '../_lib/http.js'
-import { deploymentMode } from '../_lib/deployment-mode.js'
 import * as github from '../_lib/github-discussion.js'
-import * as d1 from '../_lib/d1-planner.js'
-import { accountDatabase, isAccountMode } from '../_lib/accounts.js'
 
 function plannerStorage(env) {
   const backend = env.PLANNER_STORAGE ?? 'github'
   if (backend === 'github') return github
-  if (backend === 'd1') return d1
   throw new Error('The planner storage backend is not configured correctly.')
-}
-
-function activeFamily(context) {
-  const family = context.data?.account?.activeFamily
-  if (!family) return null
-  if (context.request.headers.get('X-Family-ID') !== family.id) return null
-  return family
 }
 
 export async function onRequestGet(context) {
   const { env } = context
   try {
-    if (isAccountMode(env)) {
-      const family = activeFamily(context)
-      if (!family) return jsonResponse({ error: 'The active family changed. Reload to continue.', conflict: true }, 409)
-      const result = await d1.loadFamilyPlannerState(accountDatabase(env), family.id)
-      return jsonResponse({ state: result.state })
-    }
     const result = await plannerStorage(env).loadPlannerState(env)
     return jsonResponse({ state: result.state })
   } catch (error) {
@@ -62,14 +45,7 @@ export async function onRequestPut(context) {
   }
 
   try {
-    let result
-    if (isAccountMode(env)) {
-      const family = activeFamily(context)
-      if (!family) return jsonResponse({ error: 'The active family changed. Reload to continue.', conflict: true }, 409)
-      result = await d1.saveFamilyPlannerState(accountDatabase(env), family.id, input, input.expectedUpdatedAt)
-    } else {
-      result = await plannerStorage(env).savePlannerState(env, input, input.expectedUpdatedAt)
-    }
+    const result = await plannerStorage(env).savePlannerState(env, input, input.expectedUpdatedAt)
     if (result.conflict) {
       return jsonResponse({
         error: 'Planner data changed in another session. Reload the latest shared data before saving again.',

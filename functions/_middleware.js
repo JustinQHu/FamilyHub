@@ -1,5 +1,4 @@
 import { hasValidSession, isValidAuthConfiguration } from './_lib/auth.js'
-import { accountConfig, accountSession, isAccountMode } from './_lib/accounts.js'
 import { deploymentMode } from './_lib/deployment-mode.js'
 import { jsonResponse } from './_lib/http.js'
 import { isProxyMode, proxyToBackend } from './_lib/proxy.js'
@@ -130,36 +129,14 @@ export async function onRequest(context) {
     return addSecurityHeaders(await context.next())
   }
 
-  if (env.AUTH_MODE && !['accounts', 'legacy'].includes(env.AUTH_MODE)) {
+  if (env.AUTH_MODE === 'accounts') {
+    return jsonResponse({ error: 'Account mode requires a configured FastAPI backend.' }, 503)
+  }
+  if (env.AUTH_MODE && env.AUTH_MODE !== 'legacy') {
     return jsonResponse({ error: 'Authentication mode is not configured correctly.' }, 503)
   }
 
-  const mode = deploymentMode(env)
-
-  if (isAccountMode(env)) {
-    if (!pathname.startsWith('/api/')) return addSecurityHeaders(await context.next())
-    let config
-    try {
-      config = accountConfig(env)
-    } catch (error) {
-      return jsonResponse({ error: error.message }, 503)
-    }
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.headers.get('Origin') !== config.origin) {
-      return jsonResponse({ error: 'Request origin was rejected.' }, 403)
-    }
-    if (pathname === '/api/account') return addSecurityHeaders(await context.next())
-    let session
-    try {
-      session = await accountSession(request, config.db)
-    } catch (error) {
-      console.error('[FamilyHub] Could not validate account session:', error instanceof Error ? error.message : 'Unknown error')
-      return jsonResponse({ error: 'The account service is temporarily unavailable.' }, 503)
-    }
-    if (!session) return jsonResponse({ error: 'Please sign in again.' }, 401)
-    context.data ??= {}
-    context.data.account = session
-    return addSecurityHeaders(await context.next())
-  }
+  deploymentMode(env)
 
   if (pathname === '/api/auth/login') {
     return context.next()
@@ -176,6 +153,9 @@ export async function onRequest(context) {
   }
 
   if (await hasValidSession(request, env.SESSION_SECRET)) {
+    if (pathname === '/api/account' && request.method === 'GET') {
+      return addSecurityHeaders(jsonResponse({ mode: 'legacy' }))
+    }
     return addSecurityHeaders(await context.next())
   }
 

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { onRequest as middleware } from '../../functions/_middleware.js'
+import { createSessionToken } from '../../functions/_lib/auth.js'
+import { onRequestGet as getPlanner } from '../../functions/api/planner.js'
 
 const env = { BACKEND_URL: 'https://api.example.com' }
 
@@ -60,4 +62,50 @@ test('proxy mode returns 502 when the backend is unreachable and serves static p
   } finally {
     globalThis.fetch = realFetch
   }
+})
+
+test('proxy mode forwards account requests even when old account mode is configured', async () => {
+  const realFetch = globalThis.fetch
+  let target
+  globalThis.fetch = async (url) => {
+    target = String(url)
+    return Response.json({ mode: 'accounts' })
+  }
+  try {
+    const response = await run(new Request('https://app.example/api/account'), {
+      ...env, AUTH_MODE: 'accounts', PLANNER_STORAGE: 'd1'
+    })
+    assert.equal(target, 'https://api.example.com/api/account')
+    assert.deepEqual(await response.json(), { mode: 'accounts' })
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+test('old account mode without a backend fails closed', async () => {
+  const response = await run(new Request('https://app.example/api/account'), { AUTH_MODE: 'accounts' })
+  assert.equal(response.status, 503)
+  assert.match((await response.json()).error, /FastAPI backend/)
+})
+
+test('legacy authenticated sessions still discover legacy mode', async () => {
+  const secret = 'a-session-secret-with-at-least-thirty-two-characters'
+  const token = await createSessionToken(secret)
+  const request = new Request('https://app.example/api/account', {
+    headers: { Cookie: `familyplanner_session=${token}` }
+  })
+  const response = await run(request, { PASSCODE: 'family-planner-code', SESSION_SECRET: secret })
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { mode: 'legacy' })
+
+  const unauthenticated = await run(new Request('https://app.example/api/account'), {
+    PASSCODE: 'family-planner-code', SESSION_SECRET: secret
+  })
+  assert.equal(unauthenticated.status, 401)
+})
+
+test('removed D1 planner storage does not fall back to GitHub', async () => {
+  const response = await getPlanner({ env: { PLANNER_STORAGE: 'd1' } })
+  assert.equal(response.status, 502)
+  assert.match((await response.json()).error, /storage backend is not configured correctly/)
 })

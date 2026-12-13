@@ -227,7 +227,6 @@ FamilyHub/
 ├── tests/
 │   ├── backend/                    # pytest suite
 │   └── spa/                        # Node tests (proxy.test.js plus legacy tests)
-├── migrations/                     # Legacy Cloudflare D1 migrations
 ├── pytest.ini, wrangler.jsonc, package.json
 ├── README.md, API_ENDPOINTS.md, DEPLOYMENT.md
 └── docs/                           # Screenshots
@@ -256,6 +255,8 @@ SMTP_PASSWORD=your-app-password
 
 See [.env.example](src/backend/.env.example) for all options and [DEPLOYMENT.md](DEPLOYMENT.md) for production values (including `BACKEND_URL` for the Cloudflare proxy).
 
+The former Cloudflare D1 account and planner implementation has been removed. Existing D1 data is not automatically transferred to the FastAPI database; back it up and migrate any needed data before switching deployments.
+
 ## 🧪 Testing
 
 ### Backend Tests
@@ -274,7 +275,7 @@ Covers health, auth (register, login, logout), account, planner, planner items, 
 node --test tests/spa/proxy.test.js    # Cloudflare proxy, from repo root
 ```
 
-The other files in `tests/spa/` are legacy tests for the old Cloudflare D1/passcode implementation; they currently fail on missing modules/packages.
+Some other files in `tests/spa/` are legacy tests and currently fail on missing modules/packages.
 
 ### Writing New Tests
 
