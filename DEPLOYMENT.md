@@ -22,23 +22,64 @@ failed migration prevents replacement of the backend container.
 
 ### 1. Prepare the VPS
 
-1. Provision an x86-64 VPS and install Docker Engine, the Docker Compose v2
-   plugin, Nginx, and Certbot. See Docker's
-   [Ubuntu installation instructions](https://docs.docker.com/engine/install/ubuntu/)
-   and [Compose plugin instructions](https://docs.docker.com/compose/install/linux/).
-2. Create a dedicated deployment user and an SSH key. Authorize the public key
-   for that user and allow the user to run Docker commands without `sudo`.
-   **Docker access is effectively root access**: restrict the account and key.
-   The workflow requires an unencrypted private key and connects on port 22.
-   Ensure the VPS firewall permits SSH from the GitHub-hosted runner and HTTP
-   and HTTPS traffic for Nginx.
-3. Create `/opt/familyhub` owned by the deployment user. The workflow uploads
-   the Compose file there; the user must be able to write to the directory.
-4. Ensure no existing service uses `127.0.0.1:8000`. Do not run a separate
-   systemd backend alongside Compose.
+These steps target a **new Ubuntu 24.04 LTS x86-64 Vultr VPS**. Replace
+`YOUR_VPS_IP` throughout; `deploy` is the deployment username used below.
+Keep the Vultr console available and your initial SSH session open until the
+deployment-user login works. On an existing VPS, review installed packages,
+services, and firewall rules before changing them.
 
-For example, on Ubuntu as an administrator, replace `deploy` with your chosen
-username:
+#### 1.1 Connect and install prerequisites
+
+**On your Mac**, connect using the administrator account supplied by Vultr
+(shown here as `root`). Verify the SSH host fingerprint through the Vultr
+console before accepting it:
+
+```bash
+ssh root@YOUR_VPS_IP
+```
+
+**On the VPS**, check the OS and architecture, then install prerequisites:
+
+```bash
+cat /etc/os-release
+dpkg --print-architecture
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl openssl nginx certbot python3-certbot-nginx ufw
+```
+
+The architecture must be `amd64` for the image built by the workflow.
+
+#### 1.2 Install Docker Engine and Compose
+
+**On the VPS**, configure Docker's official package repository:
+
+```bash
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
+  -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+sudo tee /etc/apt/sources.list.d/docker.sources > /dev/null <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: $(. /etc/os-release && echo "$VERSION_CODENAME")
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker nginx
+sudo docker run --rm hello-world
+sudo docker compose version
+```
+
+If conflicting Docker/containerd packages are already installed, follow
+[Docker's Ubuntu installation guide](https://docs.docker.com/engine/install/ubuntu/)
+rather than removing packages blindly from a working server.
+
+#### 1.3 Create the deployment user and directory
+
+**On the VPS**, run:
 
 ```bash
 sudo adduser deploy
@@ -46,15 +87,115 @@ sudo usermod -aG docker deploy
 sudo install -d -m 700 -o deploy -g deploy /opt/familyhub
 ```
 
-Reconnect as the deployment user so the Docker group takes effect, and verify
-`docker info` and `docker compose version`. Install the deployment public key in
-that user's `~/.ssh/authorized_keys`; keep the private key secure and use it for
-the GitHub secret below.
+`adduser` prompts for the new account's password; optional account details can
+be left blank. The workflow uses SSH keys, not this password. Do not grant
+this account general `sudo` access. **Docker access is effectively root
+access**: restrict the account and its keys.
+
+#### 1.4 Create and authorize the deployment SSH key
+
+**On your Mac**, generate a dedicated, unencrypted key for GitHub Actions:
+
+```bash
+ssh-keygen -t ed25519 -C "familyhub-github-actions" \
+  -f ~/.ssh/familyhub_deploy -N ""
+```
+
+Do not overwrite an existing key. Keep the private key secure; only the
+`.pub` file is uploaded to the VPS:
+
+```bash
+scp ~/.ssh/familyhub_deploy.pub root@YOUR_VPS_IP:/tmp/familyhub_deploy.pub
+```
+
+**In your administrator session on the VPS**, authorize the public key:
+
+```bash
+sudo install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
+sudo sh -c 'cat /tmp/familyhub_deploy.pub >> /home/deploy/.ssh/authorized_keys'
+sudo chown deploy:deploy /home/deploy/.ssh/authorized_keys
+sudo chmod 600 /home/deploy/.ssh/authorized_keys
+rm /tmp/familyhub_deploy.pub
+```
+
+**From a new terminal on your Mac**, verify the new login:
+
+```bash
+ssh -i ~/.ssh/familyhub_deploy -o IdentitiesOnly=yes deploy@YOUR_VPS_IP
+```
+
+**In that deployment-user session on the VPS**, verify permissions:
+
+```bash
+id
+docker info
+docker compose version
+test -w /opt/familyhub && echo "Deployment directory is writable"
+```
+
+The new login activates Docker group membership; Docker commands should not
+need `sudo`. Keep this session for step 2.
+
+#### 1.5 Configure the firewall and check ports
+
+**In your administrator session on the VPS**, allow SSH before enabling UFW:
+
+```bash
+sudo ufw allow 22/tcp
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw enable
+sudo ufw status verbose
+sudo ss -ltnp 'sport = :8000'
+```
+
+On a new VPS, the last command should show no listener. If port 8000 is
+occupied, identify the service before proceeding; do not run a separate
+systemd backend alongside Compose.
+
+If you attach a **Vultr Firewall** group, also allow inbound TCP 22, 80, and
+443 there. SSH rules must permit the GitHub-hosted runner as well as your
+administrator connection; restricting port 22 only to your home IP prevents
+the workflow from deploying. Leave 8000 and 5432 closed publicly. Docker
+published ports can bypass UFW, so retain the production Compose loopback
+binding for the backend and do not publish PostgreSQL.
+
+#### 1.6 Obtain the verified host-key entry
+
+**Through the Vultr console**, obtain the SSH host key fingerprint:
+
+```bash
+sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+**On your Mac**, collect an entry and compare its fingerprint with the console:
+
+```bash
+ssh-keyscan -t ed25519 YOUR_VPS_IP > ~/.ssh/familyhub_known_hosts
+ssh-keygen -lf ~/.ssh/familyhub_known_hosts
+```
+
+Only use the entry if the fingerprints match. Save the contents of
+`~/.ssh/familyhub_known_hosts` as `VPS_KNOWN_HOSTS`, the private
+`~/.ssh/familyhub_deploy` key as `VPS_SSH_KEY`, `YOUR_VPS_IP` as `VPS_HOST`,
+and `deploy` as `VPS_USER` in step 3. Do not commit either key file.
 
 ### 2. Configure backend secrets
 
 On the VPS, create `/opt/familyhub/.env.production`, owned by the deployment
 user, and restrict it with `chmod 600`. For example:
+
+**In the deployment-user session on the VPS**, create and edit the file:
+
+```bash
+cd /opt/familyhub
+umask 077
+touch .env.production
+chmod 600 .env.production
+vi .env.production
+```
+
+Enter the following configuration and replace every placeholder:
 
 ```dotenv
 POSTGRES_PASSWORD=replace_with_random_hex_password
@@ -127,11 +268,15 @@ IMAGE_TAG=<deployed-commit-sha> docker compose --env-file .env.production \
 
 ### 5. Configure DNS, Nginx, and HTTPS
 
-Point an `api` DNS record at the VPS. Install Nginx and Certbot, and configure
-an HTTP Nginx site for `api.yourdomain.com` that forwards to the Compose
-backend:
+Point an `api` DNS A record at the VPS IP (and only add an AAAA record if IPv6
+is configured). For initial certificate issuance, use DNS-only mode if the
+record is managed by Cloudflare.
 
-```nginx
+**In your administrator session on the VPS**, replace `api.yourdomain.com`
+with your actual backend hostname and create the Nginx site:
+
+```bash
+sudo tee /etc/nginx/sites-available/familyhub > /dev/null <<'EOF'
 server {
     listen 80;
     server_name api.yourdomain.com;
@@ -144,12 +289,24 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
+EOF
+sudo ln -s /etc/nginx/sites-available/familyhub /etc/nginx/sites-enabled/familyhub
+sudo nginx -t && sudo systemctl reload nginx
 ```
 
-Enable the site, run `sudo nginx -t`, and reload Nginx. Once DNS resolves and
-port 80 is reachable, run `sudo certbot --nginx -d api.yourdomain.com` and
-enable HTTP-to-HTTPS redirection when prompted. Verify certificate renewal and
-check `https://api.yourdomain.com/api/health`. Set the Cloudflare Worker's
+If the site or symlink already exists, inspect and update it instead of
+overwriting another site's configuration. Once DNS resolves, port 80 is
+reachable, and the backend deployment is healthy, run:
+
+```bash
+curl --fail http://api.yourdomain.com/api/health
+sudo certbot --nginx -d api.yourdomain.com --redirect
+sudo certbot renew --dry-run
+curl --fail https://api.yourdomain.com/api/health
+```
+
+Certbot prompts for a contact email and acceptance of its terms.
+Set the Cloudflare Worker's
 `BACKEND_URL` to `https://api.yourdomain.com` as described below.
 
 ### Updates, backups, and rollback
