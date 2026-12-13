@@ -110,6 +110,103 @@ Sound can continue when visiting App Home or the App Store, or while locking the
 
 **Browser-local storage**: Settings are stored separately per Sound Space instance in the browser, not shared through the backend or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them. Existing spaces' original Sound Space can read the previous device-local settings.
 
+## 🚀 Local Development
+
+These steps run the account-based app with SQLite and the Vite proxy. Commands
+assume macOS or Linux with Bash or Zsh, and start from the repository root.
+
+### 1. Install prerequisites
+
+- Python 3.11 or newer, with `venv` and pip
+- Node.js 26 (the version in `.nvmrc`) and npm
+- OpenSSL, to generate local secrets
+
+### 2. Set up the backend
+
+In the first terminal:
+
+```bash
+cd src/backend
+python3 -m venv venv
+source venv/bin/activate
+python -m pip install -r requirements.txt
+test -f .env || cp .env.example .env
+```
+
+The last command leaves an existing `.env` untouched. Open `src/backend/.env`
+and set `DEBUG=True`, `DATABASE_URL=sqlite:///./familyhub.db`, and
+`EMAIL_PROVIDER=console`. Generate **two different** values with
+`openssl rand -hex 32` and set them as `SECRET_KEY` and `BACKEND_API_KEY`.
+Use secrets only for local development; never commit them or reuse production
+secrets. Keep `AUTO_MIGRATE` unset or set to `True`.
+
+### 3. Start the backend
+
+Still in `src/backend`, with the virtual environment active:
+
+```bash
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Startup applies pending Alembic migrations and creates the local database at
+`src/backend/familyhub.db` if needed. Back up an existing database before
+upgrading it. Keep this terminal open; registration emails and verification
+codes appear in its logs when the console email provider is selected.
+
+### 4. Set up and start the frontend
+
+In a second terminal, from the repository root:
+
+```bash
+cd src/spa
+npm ci
+printf 'Local backend API key: '
+read -rs BACKEND_API_KEY
+printf '\n'
+export BACKEND_API_KEY
+export BACKEND_URL=http://127.0.0.1:8000
+unset VITE_API_URL
+npm run dev
+```
+
+When prompted, enter the **same local** `BACKEND_API_KEY` from the backend
+`.env`; it is not shown as you type. Vite injects this key server-side when
+proxying `/api`, `/docs`, `/redoc`, and `/openapi.json` to
+`http://127.0.0.1:8000`. Leave `VITE_API_URL` unset, including in any existing
+frontend `.env.local`, so browser requests use the same-origin proxy. Do not
+prefix the backend key with `VITE_` or put it in browser code.
+
+### 5. Verify and create a Family Space
+
+1. Open the URL printed by Vite, normally http://localhost:5173. To verify
+   connectivity, open http://localhost:5173/api/health: it should return
+   `{"status":"ok"}`. API docs are available at http://localhost:5173/docs.
+2. Select **Register**, enter an email address, and find the six-digit code in
+   the backend terminal. Enter the code, then set a name and password.
+3. Create a Family Space. It starts empty: open **App Store**, add an Activity
+   Planner or Sound Space, and open its card in Family Space. Add another named
+   instance if desired.
+
+If Vite chooses another port, use the URL it prints; update `FRONTEND_URL` in
+the backend `.env` if testing invitation links. Stop each server with
+`Ctrl+C`. For later runs, activate the backend virtual environment and repeat
+steps 3–4, skipping `npm ci` unless dependencies have changed.
+
+### Troubleshooting
+
+- **Health check fails:** confirm the backend is running on port 8000 and
+  Vite is running. Set `BACKEND_URL` for Vite if the backend uses another URL.
+- **Invalid backend credentials or backend authentication not configured:**
+  check the backend `.env`, re-enter the matching key in the frontend terminal,
+  and restart both servers. Only `/api/health` bypasses the backend API key.
+  `curl -i http://localhost:5173/api/account` returns `Not authenticated` when
+  the key is accepted but no user is signed in; `Invalid backend credentials.`
+  indicates a key mismatch.
+- **Registration code missing:** ensure `EMAIL_PROVIDER=console` and check the
+  backend terminal, not the browser or email inbox.
+- **Migration fails:** do not delete the database. Back it up and review the
+  error and [migration guidance](DEPLOYMENT.md#updates-backups-and-rollback).
+
 ## 📦 Project Structure
 
 ```
@@ -155,12 +252,13 @@ FamilyHub/
 
 ### Environment Variables
 
-Edit `src/backend/.env` (created from `.env.example` by `setup-local.sh`):
+Edit `src/backend/.env` (see [Local Development](#-local-development)):
 
 ```ini
 DEBUG=True                                   # False in production (enables Secure cookies)
 DATABASE_URL=sqlite:///./familyhub.db        # Production: postgresql://user:password@host/familyhub
 SECRET_KEY=your-32-character-secret-key-here
+BACKEND_API_KEY=your-separate-local-backend-api-key
 FRONTEND_URL=http://localhost:5173
 CORS_ORIGINS=["http://localhost:5173", "http://localhost:8000"]
 
