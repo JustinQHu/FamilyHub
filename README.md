@@ -330,15 +330,20 @@ See [Local Development](#-local-development) for setup.
 
 ### Database Changes
 
-For schema changes (after phase 1):
+Change the SQLAlchemy models, then generate a revision against an up-to-date
+local database:
 
 ```bash
-# Create a new Alembic migration
+cd src/backend
 alembic revision --autogenerate -m "describe your change"
-
-# Apply the migration
 alembic upgrade head
 ```
+
+Review and test the generated revision, including data preservation; Alembic
+cannot detect every change. Local startup applies pending revisions unless
+`AUTO_MIGRATE=False`. Production applies them during deployment instead.
+See [deployment and migration guidance](DEPLOYMENT.md#updates-backups-and-rollback)
+before changing a production schema.
 
 ## 📊 Backend Implementation Status
 

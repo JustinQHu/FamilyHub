@@ -14,9 +14,11 @@ Browser → Cloudflare Worker → /api/* → VPS Nginx → FastAPI → PostgreSQ
 The [backend workflow](.github/workflows/deploy-backend.yml) runs only when
 manually started. It checks out the selected revision, runs the full backend
 test suite, builds an image tagged with the commit SHA, transfers it to the VPS
-over SSH, and starts the services with
+over SSH, waits for PostgreSQL, runs Alembic migrations in a one-off container,
+and then starts the backend with
 [production Compose](src/backend/docker-compose.production.yml). Compose waits
-for PostgreSQL and `/api/health`. Tests must pass before deployment begins.
+for PostgreSQL and `/api/health`. Tests must pass before deployment begins; a
+failed migration prevents replacement of the backend container.
 
 ### 1. Prepare the VPS
 
@@ -152,10 +154,27 @@ check `https://api.yourdomain.com/api/health`. Set the Cloudflare Worker's
 
 ### Updates, backups, and rollback
 
-Run the workflow again for each backend update. It does not automatically roll
-back if startup or a health check fails. For a rollback, first confirm database
-schema compatibility and restore a backup if necessary; then use an image from
-a previously deployed commit that is still present on the VPS:
+Back up the database before each deployment and test restores separately. Run
+the workflow again for each backend update. Production disables migration on
+application startup: the workflow runs `alembic upgrade head` once before
+replacing the backend. A PostgreSQL advisory lock serializes migration runners.
+The old backend can continue serving requests during migration, so revisions
+must be compatible with both old and new application versions during rollout.
+Use staged expand/contract changes when necessary.
+
+The initial revision creates the schema on an empty database. It adopts an
+unversioned database only if its tables, columns, indexes and constraints
+match the baseline; partial or incompatible schemas stop the deployment
+without stamping the revision. In particular, older databases missing
+`users.password_hash` or `users.name` require investigation. Back up first,
+compare the reported differences with the baseline, and reconcile them
+manually before retrying. Do not blindly stamp an unknown schema. The migration
+does not transfer data from another database or volume.
+
+The workflow does not automatically roll back the schema or application if
+migration, startup, or a health check fails. For a rollback, first confirm
+database schema compatibility and restore a backup if necessary; then use an
+image from a previously deployed commit that is still present on the VPS:
 
 ```bash
 cd /opt/familyhub
@@ -163,12 +182,11 @@ IMAGE_TAG=<previous-commit-sha> docker compose --env-file .env.production \
   -f docker-compose.production.yml up -d --wait --wait-timeout 120
 ```
 
-PostgreSQL data lives in a named Docker volume. The first deployment creates a
-new, empty database; existing SQLite or PostgreSQL data is **not** migrated
-automatically. Back up and migrate existing data separately before switching.
-Changing `POSTGRES_PASSWORD` in the environment does not change the password
-in an initialized database. The application creates missing tables on startup
-but does not provide general schema migrations.
+PostgreSQL data lives in a named Docker volume and persists when its container
+is replaced on the same VPS. The first deployment creates a new, empty
+database; existing SQLite or PostgreSQL data elsewhere is **not** imported
+automatically. Changing `POSTGRES_PASSWORD` in the environment does not change
+the password in an initialized database.
 
 Back up before upgrades and store backups securely. For example, on the VPS:
 

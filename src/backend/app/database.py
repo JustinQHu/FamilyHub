@@ -32,20 +32,10 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def init_db():
-    """Initialize database by creating all tables."""
-    Base.metadata.create_all(bind=engine)
-    _add_missing_user_columns()
+    """Apply versioned migrations for local database initialization."""
+    from pathlib import Path
+    from alembic import command
+    from alembic.config import Config
 
-
-def _add_missing_user_columns():
-    """create_all does not alter existing tables; add newer users columns to older databases."""
-    from sqlalchemy import inspect, text
-
-    inspector = inspect(engine)
-    if "users" not in inspector.get_table_names():
-        return
-    existing = {column["name"] for column in inspector.get_columns("users")}
-    for column, ddl in (("password_hash", "VARCHAR(255)"), ("name", "VARCHAR(100)")):
-        if column not in existing:
-            with engine.begin() as connection:
-                connection.execute(text(f"ALTER TABLE users ADD COLUMN {column} {ddl}"))
+    config = Config(str(Path(__file__).resolve().parent.parent / "alembic.ini"))
+    command.upgrade(config, "head")

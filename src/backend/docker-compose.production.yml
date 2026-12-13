@@ -6,6 +6,7 @@ services:
       - .env.production
     environment:
       DEBUG: "False"
+      AUTO_MIGRATE: "False"
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env.production}
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env.production}
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:?Set EMAIL_PROVIDER in .env.production}

@@ -44,10 +44,10 @@ app.add_middleware(
 async def startup_event():
     import os
     # Skip database initialization if running tests
-    if os.getenv("TESTING") != "true":
-        logger.info("Initializing database...")
+    if os.getenv("TESTING") != "true" and settings.AUTO_MIGRATE:
+        logger.info("Applying database migrations...")
         init_db()
-        logger.info("Database initialized")
+        logger.info("Database migrations applied")
 
 
 # Include API routers

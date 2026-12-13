@@ -63,7 +63,7 @@ jobs:
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/familyhub_known_hosts \
             src/backend/docker-compose.production.yml "$VPS_USER@$VPS_HOST:/opt/familyhub/docker-compose.production.yml"
 
-      - name: Start services and wait for health checks
+      - name: Migrate database and start backend
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
@@ -71,4 +71,7 @@ jobs:
           ssh -i ~/.ssh/familyhub_deploy -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/familyhub_known_hosts \
             "$VPS_USER@$VPS_HOST" \
-            "cd /opt/familyhub && IMAGE_TAG=$GITHUB_SHA docker compose --env-file .env.production -f docker-compose.production.yml up -d --wait --wait-timeout 120"
+            "cd /opt/familyhub && export IMAGE_TAG=$GITHUB_SHA && \
+            docker compose --env-file .env.production -f docker-compose.production.yml up -d --wait --wait-timeout 120 postgres && \
+            docker compose --env-file .env.production -f docker-compose.production.yml run --rm --no-deps backend alembic upgrade head && \
+            docker compose --env-file .env.production -f docker-compose.production.yml up -d --wait --wait-timeout 120"

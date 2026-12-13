@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     
     # Database
     DATABASE_URL: str = "sqlite:///./familyhub.db"
+    AUTO_MIGRATE: bool = True
     # For PostgreSQL: postgresql://user:password@localhost:5432/familyhub
     
     # Security
