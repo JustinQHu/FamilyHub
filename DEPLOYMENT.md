@@ -390,7 +390,7 @@ Functions, and deploys the Worker. It does not currently run the entire
 frontend suite: several older tests need their imports updated after the
 repository reorganization.
 
-The root `wrangler.jsonc` names the Worker `familyplanner`. The workflow builds
+The root `wrangler.jsonc` names the Worker `familyhub`. The workflow builds
 the Pages-style Functions into a Worker entry and serves the SPA through its
 `ASSETS` binding; this is a **Worker deployment**, not a Pages project.
 The configured SPA fallback supports refreshing client-side routes.
@@ -434,7 +434,7 @@ they correspond to the intended account; replace the token if necessary.
    workflow file on the default branch for manual dispatch.
 2. In GitHub, open **Actions → Deploy to Cloudflare Workers → Run workflow**.
    Select the trusted branch or tag to deploy, then select **Run workflow**.
-   This immediately targets the live `familyplanner` Worker after the build
+   This immediately targets the live `familyhub` Worker after the build
    and tests pass.
 3. Open the run and confirm all steps succeed. Record the selected commit SHA
    and Worker URL from the deployment output. To deploy again, repeat these
@@ -450,7 +450,7 @@ gh workflow run deploy-cloudflare-workers.yml --ref main
 
 ### 4. Set the backend URL
 
-In Cloudflare, open **Workers & Pages → familyplanner → Settings → Variables
+In Cloudflare, open **Workers & Pages → familyhub → Settings → Variables
 and Secrets**, add the plaintext variable `BACKEND_URL` with the HTTPS backend
 origin, for example `https://api.familyhub.justinhu.org`, and deploy/save the
 configuration as prompted. On the first deployment, create this variable

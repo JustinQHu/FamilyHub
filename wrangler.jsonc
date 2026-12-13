@@ -1,6 +1,6 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
-	"name": "familyplanner",
+	"name": "familyhub",
 	"main": ".wrangler/functions/index.js",
 	"compatibility_date": "2026-12-05",
 	"keep_vars": true,
