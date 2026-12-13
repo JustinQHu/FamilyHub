@@ -36,7 +36,7 @@ def cleanup_test_db():
 def db_engine():
     """Create a fresh database engine for each test."""
     from sqlalchemy import create_engine
-    from app.database import Base
+    from app.models import Base
     
     # Use the test database URL
     test_db_path = "sqlite:///test_familyhub_fixture.db"

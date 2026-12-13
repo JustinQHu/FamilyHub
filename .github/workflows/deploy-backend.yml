@@ -1,0 +1,74 @@
+name: Deploy backend to Vultr
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Check out selected revision
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: src/backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: python -m pip install -r src/backend/requirements.txt
+
+      - name: Run backend tests
+        run: python -m pytest tests/backend -q
+        env:
+          TESTING: "true"
+
+      - name: Build backend image
+        run: docker build --tag "familyhub-backend:$GITHUB_SHA" src/backend
+
+      - name: Configure SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          test -n "$VPS_SSH_KEY"
+          test -n "$VPS_KNOWN_HOSTS"
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/familyhub_deploy
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/familyhub_known_hosts
+          chmod 600 ~/.ssh/familyhub_deploy ~/.ssh/familyhub_known_hosts
+
+      - name: Transfer image and Compose configuration
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          test -n "$VPS_HOST"
+          test -n "$VPS_USER"
+          docker save "familyhub-backend:$GITHUB_SHA" | gzip | ssh \
+            -i ~/.ssh/familyhub_deploy -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/familyhub_known_hosts \
+            "$VPS_USER@$VPS_HOST" docker load
+          scp -i ~/.ssh/familyhub_deploy -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/familyhub_known_hosts \
+            src/backend/docker-compose.production.yml "$VPS_USER@$VPS_HOST:/opt/familyhub/docker-compose.production.yml"
+
+      - name: Start services and wait for health checks
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          ssh -i ~/.ssh/familyhub_deploy -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/familyhub_known_hosts \
+            "$VPS_USER@$VPS_HOST" \
+            "cd /opt/familyhub && IMAGE_TAG=$GITHUB_SHA docker compose --env-file .env.production -f docker-compose.production.yml up -d --wait --wait-timeout 120"

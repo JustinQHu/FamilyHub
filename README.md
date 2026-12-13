@@ -2,12 +2,12 @@
 
 FamilyHub is a modern web application with two core features: **Activity Planner**, a shared activity picker, and **Sound Space**, a device-local background-noise player for focus, relaxation, and sleep.
 
-**Architecture**: FastAPI backend + Vue.js SPA, moving away from Cloudflare Workers to a more scalable, traditional backend approach.
+**Architecture**: A Cloudflare Worker serves the Vue.js SPA and proxies API requests to a FastAPI backend.
 
 **Production Deployment**:
-- 🌍 **Frontend**: Cloudflare Pages (free global CDN)
+- 🌍 **Frontend**: Cloudflare Worker with static assets and Functions
 - 🖥️ **Backend**: Vultr VPS ($6/month) with PostgreSQL and Nginx
-- 📊 **Total Cost**: ~$7/month (includes SSL, all services)
+- 📊 **Total Cost**: Depends on Cloudflare usage, VPS plan, and domain
 
 It supports **multi-tenant email authentication** with family management and invitations:
 
@@ -19,7 +19,7 @@ It supports **multi-tenant email authentication** with family management and inv
 ## 📚 Documentation
 
 - **[API_ENDPOINTS.md](API_ENDPOINTS.md)** – full API endpoint reference (interactive docs at http://localhost:8000/docs)
-- **[DEPLOYMENT.md](DEPLOYMENT.md)** – Cloudflare Pages, proxy, Vultr VPS, Docker and production guides
+- **[DEPLOYMENT.md](DEPLOYMENT.md)** – Cloudflare Worker, proxy, Vultr VPS, Docker and production guides
 
 ## 🏗️ Architecture
 
@@ -29,7 +29,7 @@ It supports **multi-tenant email authentication** with family management and inv
 ┌─────────────────────────────────┐
 │   Vue.js Single Page App (SPA)  │
 │   Activity Planner, Sound Space │
-│   Cloudflare Pages (or /static)  │
+│   Cloudflare Worker (or /static)│
 └──────────────┬──────────────────┘
                │ /api (Cloudflare proxy / Vite dev proxy)
 ┌──────────────▼──────────────────┐
@@ -54,7 +54,7 @@ It supports **multi-tenant email authentication** with family management and inv
 
 **Frontend**: Vue 3 (Composition API), Vite, Pinia, plain JavaScript, Web Audio API (Sound Space), Media Session API (lock-screen controls)
 
-**Edge / Deployment**: Cloudflare Pages + Functions (SPA hosting and `/api` proxy), Docker, Nginx, PostgreSQL in production
+**Edge / Deployment**: Cloudflare Worker + Functions (SPA hosting and `/api` proxy), Docker, Nginx, PostgreSQL in production
 
 ## 📖 Using FamilyHub
 
@@ -221,7 +221,7 @@ FamilyHub/
 │       ├── App.vue, main.js, vite.config.js   # vite.config.js holds the /api dev proxy
 │       └── package.json
 │
-├── functions/                      # Cloudflare Pages Functions
+├── functions/                      # Functions compiled into the Cloudflare Worker
 │   ├── _middleware.js              # Routing, security headers, proxy mode
 │   └── _lib/proxy.js               # /api → FastAPI proxy (when BACKEND_URL is set)
 ├── tests/
@@ -267,7 +267,7 @@ Run from the repo root (`pytest.ini` points at `tests/`):
 src/backend/venv/bin/python -m pytest tests/backend -q
 ```
 
-Covers health, auth (register, login, logout), account, planner, planner items, appliances, models and database. Tests use an in-memory SQLite database. Two appliance tests (`test_get_appliances_requires_auth`, `test_appliances_endpoints_exist`) currently fail.
+Covers health, auth (register, login, logout), email providers, account, planner, planner items, appliances, models and database. Tests use a file-based SQLite database.
 
 ### Frontend Tests
 
@@ -349,7 +349,7 @@ alembic upgrade head
 - Accounts and families (create, invite, join), planner sync with revision control, appliances
 - Planner items CRUD with completion history (Phase 3 Sprint 1)
 - Vue SPA integrated with the API (Pinia stores, login/register UI)
-- Cloudflare Pages Functions proxy (`/api` → FastAPI) and Vite dev proxy
+- Cloudflare Worker Functions proxy (`/api` → FastAPI) and Vite dev proxy
 
 ### 🔮 Planned
 

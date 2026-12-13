@@ -1,46 +1,10 @@
 # FamilyHub Deployment
 
-> Moved from the README.
+## Production deployment
 
-## 🏭 Production Build & Deployment
-
-### Build Frontend
-
-```bash
-cd src/spa
-npm run build
-```
-
-The compiled SPA will be in `src/spa/dist/`.
-
-### Production Deployment
-
-FamilyHub uses a **split deployment architecture** for optimal performance and cost:
-
-#### **Frontend (Vue SPA) → Cloudflare Pages**
-
-The Vue SPA is deployed to **Cloudflare Pages** (free tier):
-
-```bash
-# Build Vue app
-cd src/spa
-npm run build
-
-# Install Wrangler CLI
-npm install -g wrangler
-
-# Deploy to Cloudflare Pages
-wrangler pages deploy dist
-```
-
-**Benefits**:
-- ✅ **Free hosting** (Cloudflare Pages free tier)
-- ✅ **Global CDN** (served from edge locations worldwide)
-- ✅ **Automatic SSL** (HTTPS included)
-- ✅ **Fast static serving** (optimized for SPA)
-- ✅ **No database needed** (stateless frontend)
-
-**Result**: Frontend available at `https://your-domain.pages.dev` or custom domain
+FamilyHub uses a Cloudflare Worker for the Vue SPA and API proxy, with FastAPI
+and its database hosted separately. The Worker serves the static assets and
+forwards `/api/*` requests to the backend.
 
 ---
 
@@ -61,26 +25,8 @@ The FastAPI backend is deployed to a **Vultr VPS** ($6/month Compute plan):
 - SSL/TLS (Let's Encrypt)
 - Optional WireGuard VPN
 
-**Deployment Steps**:
-
-1. Create Vultr account and deploy Ubuntu 24.04 LTS instance
-2. Follow the **[VULTR_DEPLOYMENT_GUIDE.md](./VULTR_DEPLOYMENT_GUIDE.md)** for complete setup:
-   - Adjust paths from `backend/` to `src/backend/` in the guide
-   - System configuration
-   - PostgreSQL installation
-   - FastAPI application setup
-   - Nginx configuration
-   - SSL/HTTPS with Let's Encrypt
-
-3. Run production server:
-```bash
-# Via Systemd service (recommended)
-sudo systemctl start familyhub-api.service
-
-# Or manually with gunicorn
-cd src/backend
-gunicorn -w 4 -k uvicorn.workers.UvicornWorker app.main:app
-```
+Provision a VPS and follow either the Docker Compose deployment instructions
+below or the alternative native systemd setup. Both require Nginx and HTTPS.
 
 **Result**: Backend API available at `https://api.your-domain.com`
 
@@ -90,7 +36,7 @@ gunicorn -w 4 -k uvicorn.workers.UvicornWorker app.main:app
 
 ```
 ┌────────────────────────────────────────────────────────────┐
-│                     Cloudflare Pages                        │
+│                     Cloudflare Worker                       │
 │              Vue SPA (Static Assets)                        │
 │         https://familyhub.yourdomain.com                   │
 └──────────────────────┬─────────────────────────────────────┘
@@ -111,25 +57,103 @@ gunicorn -w 4 -k uvicorn.workers.UvicornWorker app.main:app
 
 ---
 
-#### **Deployment via Docker (Vultr)**
+### Manual GitHub Actions deployment (Docker Compose)
 
-Alternatively, deploy using Docker:
+`.github/workflows/deploy-backend.yml` deploys the selected revision **only
+when manually started**. It runs the full backend test suite, builds an image
+tagged with the commit SHA, transfers it over SSH, and starts the backend and
+PostgreSQL with `src/backend/docker-compose.production.yml`. Compose waits for
+PostgreSQL and the backend `/api/health` check. The backend listens only on
+`127.0.0.1:8000`; use the Nginx HTTPS reverse proxy described below.
+
+The workflow stops before deployment if the test suite fails. Configure and
+verify delivery with your real email provider before relying on registration
+or invitations in production.
+
+#### Prepare the VPS
+
+1. Use an x86-64 VPS compatible with the GitHub-hosted runner's image. Install
+   Docker Engine and the Docker Compose v2 plugin. Create a dedicated
+   SSH deployment user and key, give that user access to Docker and ownership
+   of `/opt/familyhub`, and authorize the public key. Docker access is
+   effectively root access; restrict the account and key accordingly. Ensure
+   the firewall permits SSH from the GitHub-hosted runner and HTTPS to Nginx.
+2. Create `/opt/familyhub/.env.production`, owned by the deployment user and
+   readable only by that user (`chmod 600`). For example, replace the
+   placeholders below with real values; use the **same** randomly generated
+   URL-safe PostgreSQL password in both places:
+
+   ```dotenv
+   POSTGRES_PASSWORD=replace_with_random_hex_password
+   DATABASE_URL=postgresql+psycopg://familyhub:replace_with_random_hex_password@postgres:5432/familyhub
+   SECRET_KEY=replace_with_long_random_secret
+   FRONTEND_URL=https://familyhub.example.com
+   CORS_ORIGINS=["https://familyhub.example.com"]
+   EMAIL_PROVIDER=smtp
+   EMAILS_FROM_EMAIL=noreply@example.com
+   SMTP_HOST=smtp.example.com
+   SMTP_PORT=587
+   SMTP_USE_TLS=True
+   SMTP_USER=replace_with_smtp_username
+   SMTP_PASSWORD=replace_with_smtp_password
+   ```
+
+   Use `openssl rand -hex 32` on the VPS to generate independent passwords and
+   secrets. Configure real email settings for your provider. Never commit this
+   file or put its contents into the workflow. Compose forces
+   `DEBUG=False`; the PostgreSQL service has no published host port.
+3. Configure Nginx, TLS, and DNS as described below, but **do not** also start
+   the native systemd backend or another service on port 8000.
+
+Compose stores PostgreSQL data in a named Docker volume. It initializes a new,
+empty database on first use; it does not migrate data from an existing SQLite or
+PostgreSQL database. Back up and migrate existing data separately before
+switching. Changing `POSTGRES_PASSWORD` in the environment does not change an
+already-initialized database password; update the database credentials first.
+The application creates missing tables on startup but does not provide general
+schema migrations. Back up the database before upgrades; never use
+`docker compose down -v` on production data.
+
+#### Configure GitHub and deploy
+
+Create a GitHub Actions environment named `production`; add these environment
+secrets:
+
+| Secret | Value |
+|---|---|
+| `VPS_HOST` | VPS hostname or IP (SSH port 22) |
+| `VPS_USER` | Dedicated deployment username |
+| `VPS_SSH_KEY` | Corresponding unencrypted private deployment key |
+| `VPS_KNOWN_HOSTS` | VPS SSH host public-key entry in `known_hosts` format |
+
+Verify the host key fingerprint through a trusted channel before saving the
+entry; do not blindly trust a key obtained from the network. Restrict access to
+the production environment and configure required reviewers if approval is
+desired. In **Actions → Deploy backend to Vultr → Run workflow**, select the
+revision to deploy. Only trusted revisions should be selected: the workflow
+executes their code on the VPS.
+
+If a health check fails, the workflow fails; it does not automatically roll
+back. To roll back, first confirm database compatibility and restore a backup
+if needed, then use an image from a previously deployed commit that is still
+present on the VPS:
 
 ```bash
-# Build Docker image
-docker build -t familyhub-backend ./src/backend
-
-# Run container
-docker run -d \
-  --name familyhub-api \
-  -p 8000:8000 \
-  --env-file .env \
-  familyhub-backend
-
-# Start/stop
-docker stop familyhub-api
-docker start familyhub-api
+cd /opt/familyhub
+IMAGE_TAG=<previous-commit-sha> docker compose --env-file .env.production \
+  -f docker-compose.production.yml up -d --wait --wait-timeout 120
 ```
+
+Review Compose logs on the VPS if needed:
+
+```bash
+cd /opt/familyhub
+IMAGE_TAG=<deployed-commit-sha> docker compose --env-file .env.production \
+  -f docker-compose.production.yml logs --tail=100
+```
+
+The native systemd instructions below are an alternative to this Compose
+deployment, not an additional service to run alongside it.
 
 ---
 
@@ -138,10 +162,10 @@ docker start familyhub-api
 | Component | Monthly Cost | Annual Cost |
 |-----------|--------------|-------------|
 | Vultr VPS (Backend + DB) | $6 | $72 |
-| Cloudflare Pages (Frontend) | $0 | $0 |
+| Cloudflare Workers (Frontend) | Depends on plan and usage | Depends on plan and usage |
 | Domain (optional) | ~$1 | ~$12 |
 | SSL Certificate | $0 (Let's Encrypt) | $0 |
-| **Total** | **~$7/month** | **~$84/year** |
+| **Total** | **Varies** | **Varies** |
 
 ---
 
@@ -159,15 +183,15 @@ gunicorn -w 4 -k uvicorn.workers.UvicornWorker app.main:app --bind 0.0.0.0:8000
 ### Overview
 
 For production, we use a **frontend-backend separation** approach:
-- **Frontend**: Served from Cloudflare Pages (free global CDN)
+- **Frontend**: Cloudflare Worker with static assets and bundled Functions
 - **Backend**: Vultr VPS ($6/month) with PostgreSQL and Nginx
-- **Total Cost**: ~$7/month
+- **Total Cost**: Depends on usage and hosting plans
 
 ### Technology Stack
 
 | Component | Service | Cost | Details |
 |-----------|---------|------|---------|
-| **Frontend (SPA)** | Cloudflare Pages | Free | Vue.js built app, automatic deployments from git |
+| **Frontend (SPA)** | Cloudflare Workers | Varies | Vue.js assets and Functions-based proxy |
 | **Backend API** | Vultr VPS (CX21) | $6/month | FastAPI + Nginx + PostgreSQL |
 | **Domain** | Namecheap/Cloudflare | ~$1/month | Custom domain with DNS |
 | **SSL/TLS** | Cloudflare (Free) + Let's Encrypt | Free | Auto-renewing certificates |
@@ -196,7 +220,7 @@ For production, we use a **frontend-backend separation** approach:
                                  |
         ┌────────────────────────┼────────────────────────┐
         |                        |                        |
-    Cloudflare Pages       Cloudflare Nameserver      Let's Encrypt
+    Cloudflare Worker      Cloudflare Nameserver      Let's Encrypt
    (Frontend SPA)          (DNS Resolution)           (SSL Certificates)
         |                        |                        |
         └────────────────────────┼────────────────────────┘
@@ -213,46 +237,65 @@ For production, we use a **frontend-backend separation** approach:
                         - CORS config
 ```
 
-### Frontend Deployment (Cloudflare Pages)
+### Frontend Deployment (Cloudflare Workers)
 
-**Prerequisites**:
-- GitHub repository connected to Cloudflare
-- Repository contains `src/spa/` folder
+**Prerequisites**: Node.js and npm compatible with the SPA, Wrangler authenticated
+to the target Cloudflare account (`wrangler login`), and a running HTTPS FastAPI
+backend reachable from Cloudflare.
 
-**Steps**:
+The root `wrangler.jsonc` names the Worker `familyplanner`, points its entry to
+`.wrangler/functions/index.js`, and serves the root `dist/` directory through
+the `ASSETS` binding. `run_worker_first` routes requests through the Functions
+middleware before serving assets. The Functions use Pages-style routing, but are
+compiled and deployed as a **Worker**, not as a Pages project.
 
-1. **Connect Repository**
-   - Go to [Cloudflare Pages](https://pages.cloudflare.com)
-   - Click "Create a project"
-   - Select your GitHub repository
-   - Authorize Cloudflare to access your repo
+For direct navigation to SPA routes such as `/login`, add
+`"not_found_handling": "single-page-application"` inside the `assets` object
+in `wrangler.jsonc`. The checked-in configuration does not currently set this
+option; without an SPA fallback, refreshing a client-side route can return 404.
+Keep `binding`, `directory`, and `run_worker_first` in that object.
 
-2. **Configure Build Settings**
-   - **Framework**: Vue.js
-   - **Build command**: `npm run build`
-   - **Build output directory**: `src/spa/dist`
-   - **Environment variables**: set `BACKEND_URL` (e.g. `https://api.yourdomain.com`) in Pages → Settings → Variables.
-     `functions/_middleware.js` then proxies every `/api/*` request (cookies included) to FastAPI:
-     `Browser → Cloudflare Pages Function proxy → FastAPI`. Don't set `VITE_API_URL`; the SPA stays same-origin.
-     Run the backend with `DEBUG=False` so the session cookie is `Secure`.
+From the repository root, build both the SPA assets and the Worker entry:
 
-3. **Custom Domain**
-   - Add custom domain in Pages settings
-   - Update DNS nameservers to Cloudflare
-   - SSL/TLS automatically provisioned
-
-4. **Automatic Deployments**
-   - Every push to main/specified branch auto-deploys
-   - Preview deployments for pull requests
-   - Easy rollback to previous deployments
-
-**Alternative**: Manual deployment using `wrangler` CLI
 ```bash
-npm install -g wrangler
-wrangler pages deploy src/spa/dist
+npm ci --prefix src/spa
+# This clears and rebuilds the root dist/ output directory.
+npm run build --prefix src/spa -- --outDir ../../dist --emptyOutDir
+cp -R public/. dist/
+wrangler pages functions build functions --outdir .wrangler/functions
+wrangler deploy
 ```
 
-### Backend Deployment (Vultr VPS)
+`pages functions build` **only compiles** the Functions into a Worker entry.
+`wrangler deploy` deploys that entry and `dist/` using the root configuration;
+do not use `wrangler pages deploy`. The ordinary `npm run build` instead writes
+to `src/spa/dist/`, which is not the configured Worker assets directory. Rebuild
+both outputs before every deployment so stale generated files are not deployed.
+
+Set `BACKEND_URL` (for example `https://api.yourdomain.com`) in the Worker's
+**Settings → Variables and Secrets**. Configure it for each deployed Worker
+environment as appropriate. The middleware forwards `/api/*`, including
+cookies, to this backend; other requests go to the SPA assets. Leave
+`VITE_API_URL` unset so browser API requests remain same-origin, and run FastAPI
+with `DEBUG=False` to use secure session cookies. The configuration's
+`keep_vars: true` preserves dashboard-managed variables when deploying.
+
+After deployment, open the assigned `workers.dev` address or add a custom
+domain under the Worker's **Settings → Domains & Routes**. Verify that `/`,
+`/login`, and `/planner/` load, and that `/api/account` reaches FastAPI. A
+`401` from the account endpoint can be normal when signed out; a `502` indicates
+the proxy could not reach the backend. If `/api/account` does not return the
+FastAPI response, check that `BACKEND_URL` is set on the deployed Worker.
+
+The repository includes `.github/workflows/deploy-cloudflare-workers.yml`, which
+intends to deploy pushes to `main` and upload manually requested previews. It
+currently needs updating before it can reliably deploy this SPA: its root
+`npm ci` has no root lockfile, and it does not generate the Worker entry or root
+asset output described above. Do not rely on it until its build steps are fixed.
+Preview Workers must use the intended backend; otherwise previews can affect
+production data.
+
+### Alternative Backend Deployment (native systemd on Vultr VPS)
 
 **Prerequisites**:
 - Vultr account with VPS provisioned

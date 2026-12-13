@@ -34,7 +34,7 @@ class SendGridProvider(EmailProvider):
             from sendgrid import SendGridAPIClient
             from sendgrid.helpers.mail import Mail, Email, To
             
-            self.sg = SendGridAPIClient(settings.sendgrid_api_key)
+            self.sg = SendGridAPIClient(settings.SENDGRID_API_KEY)
             self.Mail = Mail
             self.Email = Email
             self.To = To
@@ -51,7 +51,7 @@ class SendGridProvider(EmailProvider):
         """Send email via SendGrid API."""
         try:
             message = self.Mail(
-                from_email=settings.emails_from_email,
+                from_email=settings.EMAILS_FROM_EMAIL,
                 to_emails=to_email,
                 subject=subject,
                 plain_text_content=text_content or "",
@@ -86,7 +86,7 @@ class SMTPProvider(EmailProvider):
             # Create message with both plain text and HTML
             message = MIMEMultipart("alternative")
             message["Subject"] = subject
-            message["From"] = settings.emails_from_email
+            message["From"] = settings.EMAILS_FROM_EMAIL
             message["To"] = to_email
             
             # Attach plain text version
@@ -99,12 +99,12 @@ class SMTPProvider(EmailProvider):
             message.attach(html_part)
             
             # Connect and send
-            with smtplib.SMTP(settings.smtp_host, settings.smtp_port) as server:
-                if settings.smtp_use_tls:
+            with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT) as server:
+                if settings.SMTP_USE_TLS:
                     server.starttls()
                 
-                if settings.smtp_user and settings.smtp_password:
-                    server.login(settings.smtp_user, settings.smtp_password)
+                if settings.SMTP_USER and settings.SMTP_PASSWORD:
+                    server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
                 
                 server.send_message(message)
             
@@ -140,7 +140,7 @@ class ConsoleEmailProvider(EmailProvider):
 def get_email_provider() -> EmailProvider:
     """Get the configured email provider based on settings."""
     if settings.EMAIL_PROVIDER == "sendgrid":
-        if not settings.sendgrid_api_key:
+        if not settings.SENDGRID_API_KEY:
             raise ValueError("SendGrid API key not configured")
         return SendGridProvider()
     elif settings.EMAIL_PROVIDER == "smtp":
