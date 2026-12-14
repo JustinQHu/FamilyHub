@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { t } from '../services/i18n.js'
+import { t } from '@/services/i18n.js'
 
 const props = defineProps({
   group: { type: String, required: true },

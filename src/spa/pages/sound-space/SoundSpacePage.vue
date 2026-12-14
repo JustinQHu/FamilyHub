@@ -2,8 +2,8 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import {
   createNatureStream, createNoiseStream, natureSounds, normalizeSoundSettings, sessionEndTime, volumeToGain
-} from '../services/sleepAudio.js'
-import { t } from '../services/i18n.js'
+} from '@/services/sleepAudio.js'
+import { t } from '@/services/i18n.js'
 
 const props = defineProps({
   appId: { type: String, default: '' },

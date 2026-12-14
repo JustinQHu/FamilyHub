@@ -1,9 +1,9 @@
 <script setup>
 import { ref } from 'vue'
-import { accountAction } from '../services/account.js'
-import { getFamilyMembers, updateAppAccess } from '../services/familyApps.js'
-import AppAccessFields from '../components/AppAccessFields.vue'
-import { t } from '../services/i18n.js'
+import { accountAction } from '@/services/account.js'
+import { getFamilyMembers, updateAppAccess } from '@/services/familyApps.js'
+import AppAccessFields from '@/components/shared/AppAccessFields.vue'
+import { t } from '@/services/i18n.js'
 
 const props = defineProps({
   account: { type: Object, required: true },

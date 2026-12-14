@@ -1,8 +1,8 @@
 <script setup>
 import { ref, watch } from 'vue'
-import { apiClient, formatErrorMessage } from '../services/api.js'
-import { getFamilySettings } from '../services/settings.js'
-import { locale, t } from '../services/i18n.js'
+import { apiClient, formatErrorMessage } from '@/services/api.js'
+import { getFamilySettings } from '@/services/settings.js'
+import { locale, t } from '@/services/i18n.js'
 
 const props = defineProps({ appId: { type: String, required: true } })
 const open = ref(false)

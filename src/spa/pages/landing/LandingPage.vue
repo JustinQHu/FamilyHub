@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { t } from '../services/i18n.js'
+import { t } from '@/services/i18n.js'
 
 defineProps({ account: { type: Object, default: null } })
 

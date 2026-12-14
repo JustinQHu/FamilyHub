@@ -1,13 +1,13 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import PlannerPage from './pages/PlannerPage.vue'
-import SleepPage from './pages/SleepPage.vue'
-import LandingPage from './pages/LandingPage.vue'
-import AuthPage from './pages/AuthPage.vue'
-import AppHome from './pages/AppHome.vue'
-import AppStore from './pages/AppStore.vue'
-import ProfileMenu from './components/ProfileMenu.vue'
-import ToastNotifications from './components/ToastNotifications.vue'
+import PlannerPage from './pages/activity-planner/PlannerPage.vue'
+import SoundSpacePage from './pages/sound-space/SoundSpacePage.vue'
+import LandingPage from './pages/landing/LandingPage.vue'
+import AuthPage from './pages/auth/AuthPage.vue'
+import FamilySpacePage from './pages/family-space/FamilySpacePage.vue'
+import ExploreAppsPage from './pages/explore-apps/ExploreAppsPage.vue'
+import ProfileMenu from './components/shell/profile/ProfileMenu.vue'
+import ToastNotifications from './components/shell/ToastNotifications.vue'
 import { accountAction, getAccount } from './services/account.js'
 import { usePlannerSync } from './services/plannerSync'
 import { useFamilyStore } from './stores/FamilyStore'
@@ -182,7 +182,7 @@ onUnmounted(() => {
   <div v-else-if="currentPage === 'app' && !hasFamily" class="solo">
     <ProfileMenu class="top-profile" :account="account" :busy="busy" :unsynced="status === 'error'" @logout="logout" @family-updated="updateFamilySettings" />
     <p v-if="accessNotice" class="access-notice" role="alert">{{ accessNotice }}</p>
-    <AppHome :account="account" :busy="busy" :unsynced="status === 'error'" />
+    <FamilySpacePage :account="account" :busy="busy" :unsynced="status === 'error'" />
   </div>
   <div v-if="showShell" class="layout">
     <div class="rail">
@@ -226,12 +226,12 @@ onUnmounted(() => {
     <div class="content">
       <ProfileMenu v-if="mode === 'accounts'" class="top-profile" :account="account" :busy="busy" :unsynced="status === 'error'" @logout="logout" @family-updated="updateFamilySettings" />
       <p v-if="accessNotice" class="access-notice" role="alert">{{ accessNotice }}</p>
-      <AppHome v-if="currentPage === 'app' && mode === 'accounts'" :account="account"
+      <FamilySpacePage v-if="currentPage === 'app' && mode === 'accounts'" :account="account"
         :apps="apps" :busy="busy" :unsynced="status === 'error'" @navigate="navigate" @access-updated="updateAppAccess" />
-      <AppStore v-if="currentPage === 'store'" :is-owner="account?.activeFamily?.role === 'owner'" />
+      <ExploreAppsPage v-if="currentPage === 'store'" :is-owner="account?.activeFamily?.role === 'owner'" />
       <PlannerPage v-if="currentPage === 'planner'" :sync="sync" :app-name="currentApp?.name || ''"
         :can-manage="mode === 'legacy' || account?.activeFamily?.role === 'owner'" :show-stats="mode === 'accounts'" :app-id="currentApp?.id || ''" />
-      <SleepPage v-if="mode === 'legacy' || currentApp?.template === 'sound-space'" v-show="currentPage === 'sleep'"
+      <SoundSpacePage v-if="mode === 'legacy' || currentApp?.template === 'sound-space'" v-show="currentPage === 'sleep'"
         :app-id="currentApp?.id || ''" :app-name="currentApp?.name || ''" :legacy-settings="currentApp?.legacySoundSettings || false" />
     </div>
   </div>

@@ -1,8 +1,8 @@
 <script setup>
 import { onMounted, ref } from 'vue'
-import { addFamilyApp, getAppCatalog, getFamilyMembers } from '../services/familyApps.js'
-import AppAccessFields from '../components/AppAccessFields.vue'
-import { t } from '../services/i18n.js'
+import { addFamilyApp, getAppCatalog, getFamilyMembers } from '@/services/familyApps.js'
+import AppAccessFields from '@/components/shared/AppAccessFields.vue'
+import { t } from '@/services/i18n.js'
 
 const props = defineProps({ isOwner: { type: Boolean, default: false } })
 const catalog = ref([])

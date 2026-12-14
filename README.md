@@ -253,8 +253,11 @@ FamilyHub/
 │   │   └── setup-local.sh, setup.sh
 │   │
 │   └── spa/                        # Vue SPA
-│       ├── pages/                  # LandingPage, AuthPage, AppHome, PlannerPage, SleepPage
-│       ├── components/             # planner/, appliances/, family/, ToastNotifications, AccountPanel
+│       ├── pages/                  # landing/, auth/, family-space/, explore-apps/
+│       │   ├── activity-planner/   # planner page and its nested UI components
+│       │   └── sound-space/        # Sound Space page
+│       ├── components/             # shared/ controls, shell/ profile and notifications
+│       │                           # legacy planner/, appliances/, family/ components
 │       ├── stores/                 # Pinia: PlannerItems, Appliances, Family, Sync
 │       ├── services/               # api.js, account.js, plannerItems.js, plannerSync.js, plannerStatus.js, sleepAudio.js
 │       ├── App.vue, main.js, vite.config.js   # vite.config.js holds the /api dev proxy

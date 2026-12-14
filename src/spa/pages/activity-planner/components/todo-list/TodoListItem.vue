@@ -2,7 +2,7 @@
 import { nextTick, ref } from 'vue'
 import { useSpinListStore } from '@/stores/SpinList'
 import { useTodoListStore } from '@/stores/TodoList'
-import { t } from '../services/i18n.js'
+import { t } from '@/services/i18n.js'
 
 const spinListStore = useSpinListStore()
 const todoListStore = useTodoListStore()

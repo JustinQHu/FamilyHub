@@ -1,10 +1,10 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { accountAction } from '../services/account.js'
-import { theme, setTheme } from '../services/theme.js'
-import { LANGUAGES, locale, setLocale, t } from '../services/i18n.js'
-import { getUnreadCount, getPreferences, savePreferences } from '../services/settings.js'
-import { formatErrorMessage } from '../services/api.js'
+import { accountAction } from '@/services/account.js'
+import { theme, setTheme } from '@/services/theme.js'
+import { LANGUAGES, locale, setLocale, t } from '@/services/i18n.js'
+import { getUnreadCount, getPreferences, savePreferences } from '@/services/settings.js'
+import { formatErrorMessage } from '@/services/api.js'
 import FamilySettingsDialog from './FamilySettingsDialog.vue'
 
 const emit = defineEmits(['logout', 'family-updated'])

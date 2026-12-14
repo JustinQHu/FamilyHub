@@ -1,9 +1,9 @@
 <script setup>
-import TodoList from '../components/TodoList.vue'
-import Spinner from '../components/Spinner.vue'
-import CompletedList from '../components/CompletedList.vue'
-import PlannerStatistics from '../components/PlannerStatistics.vue'
-import { t } from '../services/i18n.js'
+import TodoList from './components/todo-list/TodoList.vue'
+import Spinner from './components/Spinner.vue'
+import CompletedList from './components/CompletedList.vue'
+import PlannerStatistics from './components/PlannerStatistics.vue'
+import { t } from '@/services/i18n.js'
 
 const props = defineProps({
   sync: { type: Object, required: true },

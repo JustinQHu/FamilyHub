@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { t } from '../services/i18n.js'
-import { login, registerAccount, registerStart, registerVerify } from '../services/account.js'
+import { t } from '@/services/i18n.js'
+import { login, registerAccount, registerStart, registerVerify } from '@/services/account.js'
 
 const props = defineProps({ mode: { type: String, required: true } }) // login | register
 

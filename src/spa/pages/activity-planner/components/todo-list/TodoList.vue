@@ -3,7 +3,7 @@ import TodoListInput from './TodoListInput.vue'
 import TodoListItem from './TodoListItem.vue'
 
 import { useTodoListStore } from '@/stores/TodoList'
-import { t } from '../services/i18n.js'
+import { t } from '@/services/i18n.js'
 const todoListStore = useTodoListStore()
 defineProps({ canManage: { type: Boolean, default: true } })
 </script>

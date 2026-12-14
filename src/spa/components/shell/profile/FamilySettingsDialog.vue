@@ -1,8 +1,8 @@
 <script setup>
 import { onMounted, ref } from 'vue'
-import { t, locale } from '../services/i18n.js'
-import { formatErrorMessage } from '../services/api.js'
-import { getPreferences, savePreferences, getFamilySettings, saveFamilySettings, getAudit, getNotifications, readNotification } from '../services/settings.js'
+import { t, locale } from '@/services/i18n.js'
+import { formatErrorMessage } from '@/services/api.js'
+import { getPreferences, savePreferences, getFamilySettings, saveFamilySettings, getAudit, getNotifications, readNotification } from '@/services/settings.js'
 
 const props = defineProps({ account: { type: Object, required: true }, section: { type: String, required: true } })
 const emit = defineEmits(['close', 'family-updated', 'notifications-changed'])

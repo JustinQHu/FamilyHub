@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useTodoListStore } from '@/stores/TodoList'
-import { t } from '../services/i18n.js'
+import { t } from '@/services/i18n.js'
 
 const todoListStore = useTodoListStore()
 const newItem = ref('')
