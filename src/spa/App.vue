@@ -235,7 +235,8 @@ onUnmounted(() => {
         :can-manage="mode === 'legacy' || account?.activeFamily?.role === 'owner'" :show-stats="mode === 'accounts'" :app-id="currentApp?.id || ''" />
       <SoundSpacePage v-if="mode === 'legacy' || ['sound-space', 'baby-sound-space'].includes(currentApp?.template)" v-show="currentPage === 'sleep'"
         :key="currentApp?.id || 'legacy'" :app-id="currentApp?.id || ''" :app-name="currentApp?.name || ''"
-        :baby="currentApp?.template === 'baby-sound-space'" :legacy-settings="currentApp?.legacySoundSettings || false" />
+        :baby="currentApp?.template === 'baby-sound-space'" :active="currentPage === 'sleep'"
+        :legacy-settings="currentApp?.legacySoundSettings || false" />
     </div>
   </div>
 

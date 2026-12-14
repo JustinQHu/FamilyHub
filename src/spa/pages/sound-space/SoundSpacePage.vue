@@ -1,15 +1,18 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import VoiceRecording from './VoiceRecording.vue'
 import {
-  babyRecordingSounds, createNatureStream, createNoiseStream, natureSounds, normalizeSoundSettings, sessionEndTime, volumeToGain
+  babyRecordingSounds, createNatureStream, createNoiseStream, createRecordedStream, natureSounds, normalizeSoundSettings, sessionEndTime, volumeToGain
 } from '@/services/sleepAudio.js'
+import { loadVoiceRecording } from '@/services/voiceRecording.js'
 import { t } from '@/services/i18n.js'
 
 const props = defineProps({
   appId: { type: String, default: '' },
   appName: { type: String, default: '' },
   legacySettings: { type: Boolean, default: false },
-  baby: { type: Boolean, default: false }
+  baby: { type: Boolean, default: false },
+  active: { type: Boolean, default: true }
 })
 const oldStorageKey = 'familyplanner-acoustic-sleep-v1'
 const storageKey = props.appId ? `familyhub-sound-space-${props.appId}` : oldStorageKey
@@ -24,6 +27,8 @@ const error = ref('')
 const playing = ref(false)
 const starting = ref(false)
 const paused = ref(false)
+const voiceAvailable = ref(false)
+const voiceBusy = ref(props.baby)
 const volumeGain = computed(() => volumeToGain(settings.volume))
 let audio
 let context
@@ -159,7 +164,12 @@ async function resumeSound() {
 }
 
 async function startSound() {
-  if (starting.value || playing.value || !form.value.reportValidity()) return
+  if (starting.value || playing.value || voiceBusy.value) return
+  if (settings.noise === 'voice' && !voiceAvailable.value) {
+    error.value = t('baby.voiceMissing')
+    return
+  }
+  if (!form.value.reportValidity()) return
   saveSettings()
   starting.value = true
   status.value = t('sleep.starting')
@@ -183,17 +193,21 @@ async function startSound() {
     context = new AudioContext()
     const newContext = context
     loadController = new AbortController()
+    const signal = loadController.signal
     let noise
     let playbackStarted = false
-    if (recordings.value.includes(settings.noise)) {
+    if (recordings.value.includes(settings.noise) || settings.noise === 'voice') {
       const destination = newContext.createMediaStreamDestination()
       stream = destination.stream
       newAudio.srcObject = stream
       const playback = Promise.all([newContext.resume(), newAudio.play()])
-      ;[noise] = await Promise.all([
-        createNatureStream(newContext, settings.noise, settings.volume, loadController.signal, destination),
-        playback
-      ])
+      const recording = settings.noise === 'voice'
+        ? loadVoiceRecording(props.appId).then(blob => {
+          if (!blob?.size) throw new Error(t('baby.voiceMissing'))
+          return blob.arrayBuffer()
+        }).then(data => createRecordedStream(newContext, data, settings.volume, signal, destination))
+        : createNatureStream(newContext, settings.noise, settings.volume, signal, destination)
+      ;[noise] = await Promise.all([recording, playback])
       playbackStarted = true
     } else {
       noise = createNoiseStream(newContext, settings.noise, settings.volume)
@@ -264,6 +278,22 @@ function updateVolume() {
   if (gain) gain.gain.value = volumeGain.value
 }
 
+function updateVoiceAvailability(available) {
+  voiceAvailable.value = available
+}
+
+function voiceDeleted() {
+  if (settings.noise === 'voice') {
+    settings.noise = 'pink'
+    saveSettings()
+  }
+}
+
+function selectVoice() {
+  settings.noise = 'voice'
+  saveSettings()
+}
+
 onMounted(() => {
   try {
     const saved = localStorage.getItem(storageKey)
@@ -297,7 +327,7 @@ onUnmounted(() => {
         <template v-if="baby">
           <p class="baby-guidance">{{ t('baby.guidance') }} <a href="https://www.healthychildren.org/English/news/Pages/sounds-the-alarm-on-excessive-noise-and-risks-to-children.aspx" target="_blank" rel="noopener noreferrer">{{ t('baby.guidanceLink') }}</a></p>
           <div class="actions baby-actions">
-            <button type="button" :disabled="playing || starting" @click="startSound">{{ t('sleep.start') }}</button>
+            <button type="button" :disabled="playing || starting || voiceBusy" @click="startSound">{{ t('sleep.start') }}</button>
             <button v-if="playing && paused" type="button" @click="resumeSound">{{ t('sleep.resume') }}</button>
             <button type="button" class="secondary" :disabled="!playing" @click="stopSound(t('sleep.stopped'))">{{ t('sleep.stop') }}</button>
           </div>
@@ -329,7 +359,7 @@ onUnmounted(() => {
             <legend>{{ t('sleep.noiseGroup') }}</legend>
             <label class="choice"><input v-model="settings.noise" type="radio" name="noise" value="white" required> <span><strong>{{ t('sleep.white') }}</strong><small>{{ t('sleep.whiteHint') }}</small></span></label>
             <label class="choice"><input v-model="settings.noise" type="radio" name="noise" value="pink"> <span><strong>{{ t('sleep.pink') }}</strong><small>{{ t('sleep.pinkHint') }}</small></span></label>
-            <label v-if="!baby" class="choice"><input v-model="settings.noise" type="radio" name="noise" value="brown"> <span><strong>{{ t('sleep.brown') }}</strong><small>{{ t('sleep.brownHint') }}</small></span></label>
+            <label class="choice"><input v-model="settings.noise" type="radio" name="noise" value="brown"> <span><strong>{{ t('sleep.brown') }}</strong><small>{{ t('sleep.brownHint') }}</small></span></label>
           </fieldset>
           <fieldset class="nature" :disabled="playing || starting">
             <legend>{{ t(baby ? 'baby.recordings' : 'sleep.natureGroup') }}</legend>
@@ -337,7 +367,14 @@ onUnmounted(() => {
               <input v-model="settings.noise" type="radio" name="noise" :value="sound">
               <span><strong>{{ t(`sleep.${sound}`) }}</strong><small>{{ t(`sleep.${sound}Hint`) }}</small></span>
             </label>
+            <label v-if="baby" class="choice">
+              <input v-model="settings.noise" type="radio" name="noise" value="voice" :disabled="!voiceAvailable">
+              <span><strong>{{ t('sleep.voice') }}</strong><small>{{ t('sleep.voiceHint') }}</small></span>
+            </label>
           </fieldset>
+          <VoiceRecording v-if="baby" :app-id="appId" :active="active" :disabled="playing || starting"
+            @availability="updateVoiceAvailability" @busy="voiceBusy = $event" @select="selectVoice"
+            @deleted="voiceDeleted" @error="error = $event" />
           <details class="credits">
             <summary>{{ t(baby ? 'baby.credits' : 'sleep.credits') }}</summary>
             <ul>
@@ -346,6 +383,9 @@ onUnmounted(() => {
               <li v-if="!baby"><a href="https://commons.wikimedia.org/wiki/File:Water_fall.ogg" target="_blank" rel="noopener noreferrer">Water fall</a> — Benzband, <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a></li>
               <li v-if="!baby"><a href="https://commons.wikimedia.org/wiki/File:Bourne_woods_windy_2020-05-05_0757.mp3" target="_blank" rel="noopener noreferrer">Bourne woods windy</a> — Robert EA Harvey, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></li>
               <li v-if="baby"><a href="https://commons.wikimedia.org/wiki/File:Sounds_made_by_a_fan.wav" target="_blank" rel="noopener noreferrer">Sounds made by a fan</a> — Doggo19292, <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a></li>
+              <li v-if="baby"><a href="https://commons.wikimedia.org/wiki/File:Bourne_woods_windy_2020-05-05_0757.mp3" target="_blank" rel="noopener noreferrer">Bourne woods windy</a> — Robert EA Harvey, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></li>
+              <li v-if="baby"><a href="https://commons.wikimedia.org/wiki/File:Brook_sound.ogg" target="_blank" rel="noopener noreferrer">Brook sound</a> — TwoWings, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a></li>
+              <li v-if="baby"><a href="https://commons.wikimedia.org/wiki/File:Lullaby_wound_up_clock_guten_abend_gute_nacht.ogg" target="_blank" rel="noopener noreferrer">Lullaby wound up clock</a> — stephan, <a href="https://commons.wikimedia.org/wiki/Template:PD-author" target="_blank" rel="noopener noreferrer">public domain</a></li>
             </ul>
             <p>{{ t(baby ? 'baby.creditsChanges' : 'sleep.creditsChanges') }}</p>
           </details>

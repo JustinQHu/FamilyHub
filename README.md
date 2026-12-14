@@ -123,7 +123,9 @@ Nature recordings are bundled with the SPA and loaded when selected. Source and 
 
 ### Baby Sound Space
 
-Owners can add one or more Baby Sound Space instances through Explore Apps, with the same member access controls as other apps. Each instance has independent browser-local settings and uses the same playback controls and limitations as Sound Space. It offers white and pink noise, rain, ocean waves, and a recorded fan. New instances start with a low app volume and a 30-minute timer; both are adjustable and are not guarantees of a safe sound level or duration.
+Owners can add one or more Baby Sound Space instances through Explore Apps, with the same member access controls as other apps. Each instance has independent browser-local settings and uses the same playback controls and limitations as Sound Space. It offers white, pink, and brown noise, rain, ocean waves, wind, a stream, a fan, and a music-box lullaby. New instances start with a low app volume and a 30-minute timer; both are adjustable and are not guarantees of a safe sound level or duration.
+
+Caregivers can record up to 60 seconds of their voice using the microphone, then play it on a loop, replace it, or delete it. Microphone access requires browser permission and a secure context; leaving the page or switching tabs cancels an active recording. The recording is stored in this browser's local storage database per app instance, never uploaded or synced. Anyone using the same browser profile can access it; clearing browser storage deletes it, and revoking app access cannot remotely erase it.
 
 Keep the device away from the baby, use the lowest practical volume, and limit listening time. The app cannot measure the sound level at the baby's ears or guarantee safe sleep. Consult your pediatrician and the [AAP's guidance on noise and children](https://www.healthychildren.org/English/news/Pages/sounds-the-alarm-on-excessive-noise-and-risks-to-children.aspx).
 
