@@ -14,6 +14,7 @@ router = APIRouter(tags=["family-apps"])
 TEMPLATES = {
     "activity-planner": "Activity Planner",
     "sound-space": "Sound Space",
+    "baby-sound-space": "Baby Sound Space",
 }
 
 

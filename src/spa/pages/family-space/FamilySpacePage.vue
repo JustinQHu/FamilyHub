@@ -92,7 +92,7 @@ function signOut() {
       <article v-for="app in apps" :key="app.id" class="tile">
         <a :href="`/apps/${encodeURIComponent(app.id)}`">
           <strong>{{ app.name }}</strong>
-          <span>{{ t(app.template === 'activity-planner' ? 'home.plannerDesc' : 'home.soundDesc') }}</span>
+          <span>{{ t(app.template === 'activity-planner' ? 'home.plannerDesc' : app.template === 'baby-sound-space' ? 'home.babySoundDesc' : 'home.soundDesc') }}</span>
         </a>
         <template v-if="account.activeFamily.role === 'owner'">
           <button v-if="accessApp !== app.id" type="button" class="secondary" :disabled="!membersReady" @click="manageAccess(app)">{{ t('access.manage') }}</button>

@@ -31,7 +31,7 @@ def test_catalog_empty_space_and_owner_only_creation(client, space):
     owner, member = space["owner"], space["member"]
     assert client.get("/api/app-catalog").status_code == 401
     assert {app["id"] for app in client.get("/api/app-catalog", cookies=owner).json()} == {
-        "activity-planner", "sound-space"
+        "activity-planner", "sound-space", "baby-sound-space"
     }
     assert client.get("/api/family/apps", cookies=owner).json() == []
     assert client.get("/api/planner/items", cookies=owner).status_code == 404
@@ -42,6 +42,21 @@ def test_catalog_empty_space_and_owner_only_creation(client, space):
     response = client.post("/api/family/apps", json=data, cookies=owner)
     assert response.status_code == 201
     assert client.get("/api/family/apps", cookies=member).json()[0]["name"] == "Meals"
+
+
+def test_baby_sound_space_creation_and_access(client, space, db_session):
+    owner, member = space["owner"], space["member"]
+    member_id = db_session.query(FamilyMembership).filter_by(family_id="space", user_id="member").one().id
+    data = {"template": "baby-sound-space", "name": "Nursery", "accessMode": "selected", "memberIds": []}
+    assert client.post("/api/family/apps", json=data, cookies=member).status_code == 403
+    response = client.post("/api/family/apps", json=data, cookies=owner)
+    assert response.status_code == 201
+    app_id = response.json()["id"]
+    assert response.json()["template"] == "baby-sound-space"
+    assert client.get("/api/family/apps", cookies=member).json() == []
+    assert client.put(f"/api/family/apps/{app_id}/access", cookies=owner,
+                      json={"accessMode": "selected", "memberIds": [member_id]}).status_code == 200
+    assert client.get("/api/family/apps", cookies=member).json()[0]["id"] == app_id
 
 
 def test_planner_instances_and_families_are_isolated(client, space):

@@ -12,6 +12,19 @@ const members = ref([])
 const error = ref('')
 const loading = ref(true)
 const adding = ref('')
+const templateKeys = {
+  'activity-planner': ['nav.planner', 'home.plannerDesc'],
+  'sound-space': ['nav.sound', 'home.soundDesc'],
+  'baby-sound-space': ['nav.babySound', 'home.babySoundDesc']
+}
+
+function templateName(app) {
+  return templateKeys[app.id] ? t(templateKeys[app.id][0]) : app.name
+}
+
+function templateDescription(app) {
+  return templateKeys[app.id] ? t(templateKeys[app.id][1]) : ''
+}
 
 onMounted(async () => {
   try {
@@ -21,7 +34,7 @@ onMounted(async () => {
     catalog.value = available
     members.value = familyMembers
     for (const app of catalog.value) {
-      names.value[app.id] = t(app.id === 'activity-planner' ? 'nav.planner' : 'nav.sound')
+      names.value[app.id] = templateName(app)
       access.value[app.id] = { mode: 'all', memberIds: [] }
     }
   } catch (problem) {
@@ -56,8 +69,8 @@ async function add(app) {
     <p v-if="!isOwner">{{ t('store.ownerOnly') }}</p>
     <div class="catalog">
       <article v-for="app in catalog" :key="app.id">
-        <h2>{{ t(app.id === 'activity-planner' ? 'nav.planner' : 'nav.sound') }}</h2>
-        <p>{{ t(app.id === 'activity-planner' ? 'home.plannerDesc' : 'home.soundDesc') }}</p>
+        <h2>{{ templateName(app) }}</h2>
+        <p>{{ templateDescription(app) }}</p>
         <form v-if="isOwner" @submit.prevent="add(app)">
           <label :for="`name-${app.id}`">{{ t('store.instanceName') }}</label>
           <input :id="`name-${app.id}`" v-model.trim="names[app.id]" required maxlength="100">

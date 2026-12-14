@@ -1,6 +1,6 @@
 # FamilyHub
 
-FamilyHub is a platform where families add apps to their Family Space. Its app catalog currently offers **Activity Planner**, a shared activity picker, and **Sound Space**, a device-local background-noise player.
+FamilyHub is a platform where families add apps to their Family Space. Its catalog offers **Activity Planner**, **Sound Space**, and **Baby Sound Space**.
 
 **Architecture**: A Cloudflare Worker serves the Vue.js SPA and proxies API requests to a FastAPI backend.
 
@@ -94,7 +94,7 @@ The SPA supports English and Chinese (中文). Account language and theme choice
 | Log in / Register | `/login`, `/register` | Authentication pages |
 | App Home | `/app` | Family setup and entry cards for installed apps |
 | Explore Apps | `/store` | Browse templates and, as owner, add named app instances |
-| App instance | `/apps/{id}` | Open an installed Activity Planner or Sound Space |
+| App instance | `/apps/{id}` | Open an installed app |
 
 Direct visits and refreshes work at each URL. Existing `/planner/` and `/sleep/` links open the corresponding app when the active space has exactly one instance of that type; otherwise they return to App Home.
 
@@ -120,6 +120,12 @@ Sound can continue when visiting App Home or Explore Apps, or while locking the 
 **Browser-local storage**: Settings are stored separately per Sound Space instance in the browser, not shared through the backend or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them. Existing spaces' original Sound Space can read the previous device-local settings. Access is rechecked while the app is open, but revoking access cannot erase previously saved local settings or guarantee that offline playback stops immediately.
 
 Nature recordings are bundled with the SPA and loaded when selected. Source and license credits are available in Sound Space.
+
+### Baby Sound Space
+
+Owners can add one or more Baby Sound Space instances through Explore Apps, with the same member access controls as other apps. Each instance has independent browser-local settings and uses the same playback controls and limitations as Sound Space. It offers white and pink noise, rain, ocean waves, and a recorded fan. New instances start with a low app volume and a 30-minute timer; both are adjustable and are not guarantees of a safe sound level or duration.
+
+Keep the device away from the baby, use the lowest practical volume, and limit listening time. The app cannot measure the sound level at the baby's ears or guarantee safe sleep. Consult your pediatrician and the [AAP's guidance on noise and children](https://www.healthychildren.org/English/news/Pages/sounds-the-alarm-on-excessive-noise-and-risks-to-children.aspx).
 
 ## 🚀 Local Development
 

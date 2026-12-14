@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  createNatureStream, createNoiseStream, makeNoiseSamples, natureSounds, nextWakeTime,
+  babyRecordingSounds, createNatureStream, createNoiseStream, makeNoiseSamples, natureSounds, nextWakeTime,
   normalizeSoundSettings, sessionEndTime, volumeToGain
 } from '../../src/spa/services/sleepAudio.js'
 
@@ -129,4 +129,18 @@ test('nature recording loading surfaces errors and aborts before starting audio'
     createBufferSource: () => { throw new Error('must not start') }
   }
   await assert.rejects(createNatureStream(context, 'wind', 15, controller.signal), { name: 'AbortError' })
+})
+
+test('baby fan recording is saved and loaded as a local audio asset', async (t) => {
+  const saved = { bedtime: '22:00', wakeTime: '07:00', volume: 5, stopMode: 'duration', durationMinutes: 30, noise: 'fan' }
+  assert.ok(babyRecordingSounds.includes('fan'))
+  assert.equal(normalizeSoundSettings(saved).noise, 'fan')
+  const buffer = { duration: 1, sampleRate: 10, length: 10, numberOfChannels: 1, getChannelData: () => new Float32Array(10) }
+  const destination = { stream: {} }
+  const gain = { gain: {}, connect: () => destination }
+  const source = { connect: () => gain, start: () => {} }
+  const context = { decodeAudioData: async () => buffer, createBufferSource: () => source, createGain: () => gain }
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array([1])))
+  await createNatureStream(context, 'fan', 5, undefined, destination)
+  assert.equal(fetchMock.mock.calls[0].arguments[0], '/sounds/fan.wav')
 })

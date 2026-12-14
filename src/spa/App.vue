@@ -69,10 +69,12 @@ function updatePage() {
     page = pageForPath(target)
   }
   currentPage.value = page
-  document.title = t(`title.${page}`)
+  document.title = t(page === 'sleep' && currentApp.value?.template === 'baby-sound-space' ? 'title.babySound' : `title.${page}`)
 }
 
-watch(locale, () => { document.title = t(`title.${currentPage.value}`) })
+watch(locale, () => {
+  document.title = t(currentPage.value === 'sleep' && currentApp.value?.template === 'baby-sound-space' ? 'title.babySound' : `title.${currentPage.value}`)
+})
 
 function navigate(event, path) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -231,8 +233,9 @@ onUnmounted(() => {
       <ExploreAppsPage v-if="currentPage === 'store'" :is-owner="account?.activeFamily?.role === 'owner'" />
       <PlannerPage v-if="currentPage === 'planner'" :sync="sync" :app-name="currentApp?.name || ''"
         :can-manage="mode === 'legacy' || account?.activeFamily?.role === 'owner'" :show-stats="mode === 'accounts'" :app-id="currentApp?.id || ''" />
-      <SoundSpacePage v-if="mode === 'legacy' || currentApp?.template === 'sound-space'" v-show="currentPage === 'sleep'"
-        :app-id="currentApp?.id || ''" :app-name="currentApp?.name || ''" :legacy-settings="currentApp?.legacySoundSettings || false" />
+      <SoundSpacePage v-if="mode === 'legacy' || ['sound-space', 'baby-sound-space'].includes(currentApp?.template)" v-show="currentPage === 'sleep'"
+        :key="currentApp?.id || 'legacy'" :app-id="currentApp?.id || ''" :app-name="currentApp?.name || ''"
+        :baby="currentApp?.template === 'baby-sound-space'" :legacy-settings="currentApp?.legacySoundSettings || false" />
     </div>
   </div>
 

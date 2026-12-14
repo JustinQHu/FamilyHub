@@ -1,4 +1,6 @@
 export const natureSounds = ['rain', 'ocean', 'waterfall', 'wind']
+export const babyRecordingSounds = ['rain', 'ocean', 'fan']
+const recordingSounds = [...natureSounds, 'fan']
 const noiseSounds = ['white', 'pink', 'brown']
 
 export function volumeToGain(volume) {
@@ -26,7 +28,7 @@ export function normalizeSoundSettings(value) {
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.wakeTime) ||
       !['continuous', 'duration', 'at-time'].includes(stopMode) ||
       !Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 1440 ||
-      ![...noiseSounds, ...natureSounds].includes(value.noise) ||
+      ![...noiseSounds, ...recordingSounds].includes(value.noise) ||
       !Number.isInteger(value.volume) || value.volume < 0 || value.volume > 100) {
     throw new Error('Invalid sound settings.')
   }
@@ -96,8 +98,8 @@ export function createNoiseStream(context, type, volume) {
 }
 
 export async function createNatureStream(context, type, volume, signal, destination) {
-  if (!natureSounds.includes(type)) throw new Error('Choose a valid nature sound.')
-  const response = await fetch(`/sounds/${type}.mp3`, { signal })
+  if (!recordingSounds.includes(type)) throw new Error('Choose a valid nature sound.')
+  const response = await fetch(`/sounds/${type}.${type === 'fan' ? 'wav' : 'mp3'}`, { signal })
   if (!response.ok) throw new Error(`Could not load sound recording (${response.status}).`)
   const buffer = await context.decodeAudioData(await response.arrayBuffer())
   if (signal?.aborted) throw new DOMException('Sound loading cancelled.', 'AbortError')
