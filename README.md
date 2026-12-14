@@ -117,6 +117,8 @@ Direct visits and refreshes work at each URL. Existing `/planner/` and `/sleep/`
 
 Sound can continue when visiting App Home or Explore Apps, or while locking the screen. Opening another app instance, switching families, logging out, or closing the app stops playback. Lock-screen media controls are available on supported devices.
 
+**Playback diagnostics**: Both sound apps retain the latest 100 observed playback and page-lifecycle events per instance, only in this browser, with no upload or audio capture. Expand **Playback diagnostics** after an unexpected stop to copy the technical log, including local time, timezone, scheduled deadline, audio-context state, and stop reason. Logs survive reloads and can be cleared there. Browser suspension can delay or prevent events, so the log does not prove continuous audible playback. A deadline-reached message reports when the app checked the deadline, not necessarily when sound first went silent.
+
 **Browser-local storage**: Settings are stored separately per Sound Space instance in the browser, not shared through the backend or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them. Existing spaces' original Sound Space can read the previous device-local settings. Access is rechecked while the app is open, but revoking access cannot erase previously saved local settings or guarantee that offline playback stops immediately.
 
 Sound recordings are bundled with the SPA and loaded when selected. Source and license credits are available in both sound apps.
