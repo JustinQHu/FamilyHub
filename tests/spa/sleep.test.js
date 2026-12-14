@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  createNoiseStream, makeNoiseSamples, nextWakeTime,
+  createNatureStream, createNoiseStream, makeNoiseSamples, natureSounds, nextWakeTime,
   normalizeSoundSettings, sessionEndTime, volumeToGain
-} from '../src/services/sleepAudio.js'
+} from '../../src/spa/services/sleepAudio.js'
 
 test('wake time is the next occurrence, including the following day', () => {
   const now = new Date(2026, 11, 11, 22, 30)
@@ -96,4 +96,37 @@ test('noise plays as a continuously looping stream with adjustable gain', () => 
   assert.equal(source.loop, true)
   assert.equal(source.loopStart, 0.1)
   assert.equal(source.started, true)
+})
+
+test('nature recordings are valid saved settings and play with a seamless stereo loop', async (t) => {
+  const saved = { bedtime: '22:00', wakeTime: '07:00', volume: 15, stopMode: 'continuous', durationMinutes: 30 }
+  for (const noise of natureSounds) assert.equal(normalizeSoundSettings({ ...saved, noise }).noise, noise)
+  const channels = [new Float32Array(1000).fill(0.1), new Float32Array(1000).fill(0.2)]
+  const buffer = { duration: 1, sampleRate: 1000, length: 1000, numberOfChannels: 2, getChannelData: i => channels[i] }
+  const destination = { stream: {} }
+  const gain = { gain: {}, connect: target => assert.equal(target, destination) }
+  const source = { connect: () => gain, start: () => { source.started = true } }
+  const context = { decodeAudioData: async () => buffer, createBufferSource: () => source, createGain: () => gain }
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array([1])))
+  const result = await createNatureStream(context, 'rain', 15, undefined, destination)
+  assert.equal(fetchMock.mock.calls[0].arguments[0], '/sounds/rain.mp3')
+  assert.equal(result.stream, destination.stream)
+  assert.equal(source.loop, true)
+  assert.equal(source.loopStart, 0.1)
+  assert.equal(source.started, true)
+  assert.equal(gain.gain.value, volumeToGain(15))
+  for (const samples of channels) assert.equal(samples.at(-1), samples[99])
+})
+
+test('nature recording loading surfaces errors and aborts before starting audio', async (t) => {
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 404 }))
+  await assert.rejects(createNatureStream({}, 'rain', 15), /Could not load sound recording/)
+  await assert.rejects(createNatureStream({}, '../bad', 15), /valid nature sound/)
+  fetchMock.mock.mockImplementation(async () => new Response(new Uint8Array([1])))
+  const controller = new AbortController()
+  const context = {
+    decodeAudioData: async () => { controller.abort(); return {} },
+    createBufferSource: () => { throw new Error('must not start') }
+  }
+  await assert.rejects(createNatureStream(context, 'wind', 15, controller.signal), { name: 'AbortError' })
 })

@@ -13,7 +13,7 @@ It supports **multi-tenant email authentication** with family management and inv
 
 - **Email Registration**: Verify email with a code, set a name and password, then create or join families
 - **Family Isolation**: Each Family Space and each planner instance has isolated data
-- **App Store**: Owners can add multiple named instances of each app template
+- **Explore Apps**: Owners can add multiple named instances of each app template
 - **App Access**: Owners choose all members or selected members for each app instance
 - **Account Management**: Users can manage account, families, and invitations
 - **Settings and Activity**: Family timezone, account preferences, in-app notifications, owner-only audit log, and planner statistics
@@ -66,7 +66,7 @@ The public landing page (`/`) introduces FamilyHub (About, Team, Pricing) and li
 
 ### Navigation & Profile Menu
 
-The left nav is a collapsed icon rail that expands over the page on mouse hover or keyboard focus (always expanded as a top bar on narrow screens). It links to Family Space and the App Store. Installed apps appear as cards in Family Space, not in the navigation. The profile chip opens family actions, settings, notifications, language and theme controls, and the owner-only audit log.
+The left nav is a collapsed icon rail that expands over the page on mouse hover or keyboard focus (always expanded as a top bar on narrow screens). It links to Family Space and Explore Apps. Installed apps appear as cards in Family Space, not in the navigation. The profile chip opens family actions, settings, notifications, language and theme controls, and the owner-only audit log.
 
 ### Internationalization
 
@@ -93,7 +93,7 @@ The SPA supports English and Chinese (中文). Account language and theme choice
 | Landing | `/` | Public intro (About, Team, Pricing) with Log in / Register entry points |
 | Log in / Register | `/login`, `/register` | Authentication pages |
 | App Home | `/app` | Family setup and entry cards for installed apps |
-| App Store | `/store` | Browse templates and, as owner, add named app instances |
+| Explore Apps | `/store` | Browse templates and, as owner, add named app instances |
 | App instance | `/apps/{id}` | Open an installed Activity Planner or Sound Space |
 
 Direct visits and refreshes work at each URL. Existing `/planner/` and `/sleep/` links open the corresponding app when the active space has exactly one instance of that type; otherwise they return to App Home.
@@ -111,13 +111,15 @@ Direct visits and refreshes work at each URL. Existing `/planner/` and `/sleep/`
 
 ### Sound Space
 
-1. Choose white, pink, or brown noise and a volume. Play until stopped, set a duration from 1 to 1,440 minutes, or choose a stop time for a sleep schedule.
+1. Choose white, pink, or brown noise, or a nature recording (rain, ocean waves, waterfall, or wind), and a volume. Play until stopped, set a duration from 1 to 1,440 minutes, or choose a stop time for a sleep schedule.
 2. Select **Start sound** to begin playback, or **Save settings** to keep the choices on this device.
 3. Volume changes made during playback are saved automatically.
 
-Sound can continue when visiting App Home or the App Store, or while locking the screen. Opening another app instance, switching families, logging out, or closing the app stops playback. Lock-screen media controls are available on supported devices.
+Sound can continue when visiting App Home or Explore Apps, or while locking the screen. Opening another app instance, switching families, logging out, or closing the app stops playback. Lock-screen media controls are available on supported devices.
 
 **Browser-local storage**: Settings are stored separately per Sound Space instance in the browser, not shared through the backend or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them. Existing spaces' original Sound Space can read the previous device-local settings. Access is rechecked while the app is open, but revoking access cannot erase previously saved local settings or guarantee that offline playback stops immediately.
+
+Nature recordings are bundled with the SPA and loaded when selected. Source and license credits are available in Sound Space.
 
 ## 🚀 Local Development
 
@@ -201,7 +203,7 @@ prefix the backend key with `VITE_` or put it in browser code.
    `{"status":"ok"}`. API docs are available at http://localhost:5173/docs.
 2. Select **Register**, enter an email address, and find the six-digit code in
    the backend terminal. Enter the code, then set a name and password.
-3. Create a Family Space. It starts empty: open **App Store**, add an Activity
+3. Create a Family Space. It starts empty: open **Explore Apps**, add an Activity
    Planner or Sound Space, and open its card in Family Space. Add another named
    instance if desired.
 
@@ -396,7 +398,7 @@ before changing a production schema.
 - Accounts and families (create, invite, join), planner sync with revision control, appliances
 - Planner items CRUD with completion history (Phase 3 Sprint 1)
 - Family and user settings, in-app notifications, owner audit log, and per-planner statistics and activity history
-- App Store and owner-managed, family-scoped app instances
+- Explore Apps and owner-managed, family-scoped app instances
 - Vue SPA integrated with the API (Pinia stores, login/register UI)
 - Cloudflare Worker Functions proxy (`/api` → FastAPI) and Vite dev proxy
 

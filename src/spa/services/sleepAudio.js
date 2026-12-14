@@ -1,3 +1,6 @@
+export const natureSounds = ['rain', 'ocean', 'waterfall', 'wind']
+const noiseSounds = ['white', 'pink', 'brown']
+
 export function volumeToGain(volume) {
   return (volume / 100) ** 2 * 0.3
 }
@@ -23,7 +26,7 @@ export function normalizeSoundSettings(value) {
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.wakeTime) ||
       !['continuous', 'duration', 'at-time'].includes(stopMode) ||
       !Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 1440 ||
-      !['white', 'pink', 'brown'].includes(value.noise) ||
+      ![...noiseSounds, ...natureSounds].includes(value.noise) ||
       !Number.isInteger(value.volume) || value.volume < 0 || value.volume > 100) {
     throw new Error('Invalid sound settings.')
   }
@@ -74,17 +77,38 @@ export function makeNoiseSamples(type, length, sampleRate, random = Math.random)
   return samples
 }
 
-export function createNoiseStream(context, type, volume) {
-  const buffer = context.createBuffer(1, context.sampleRate * 20, context.sampleRate)
-  buffer.copyToChannel(makeNoiseSamples(type, buffer.length, context.sampleRate), 0)
+function playBuffer(context, buffer, volume, destination = context.createMediaStreamDestination()) {
   const source = context.createBufferSource()
   source.buffer = buffer
   source.loop = true
   source.loopStart = 0.1
   const gain = context.createGain()
   gain.gain.value = volumeToGain(volume)
-  const destination = context.createMediaStreamDestination()
   source.connect(gain).connect(destination)
   source.start()
   return { source, gain, stream: destination.stream }
+}
+
+export function createNoiseStream(context, type, volume) {
+  const buffer = context.createBuffer(1, context.sampleRate * 20, context.sampleRate)
+  buffer.copyToChannel(makeNoiseSamples(type, buffer.length, context.sampleRate), 0)
+  return playBuffer(context, buffer, volume)
+}
+
+export async function createNatureStream(context, type, volume, signal, destination) {
+  if (!natureSounds.includes(type)) throw new Error('Choose a valid nature sound.')
+  const response = await fetch(`/sounds/${type}.mp3`, { signal })
+  if (!response.ok) throw new Error(`Could not load sound recording (${response.status}).`)
+  const buffer = await context.decodeAudioData(await response.arrayBuffer())
+  if (signal?.aborted) throw new DOMException('Sound loading cancelled.', 'AbortError')
+  if (buffer.duration <= 0.2) throw new Error('Sound recording is too short.')
+  const fade = Math.floor(buffer.sampleRate * 0.1)
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const samples = buffer.getChannelData(channel)
+    for (let i = 0; i < fade; i++) {
+      const angle = (i + 1) / fade * Math.PI / 2
+      samples[buffer.length - fade + i] = samples[buffer.length - fade + i] * Math.cos(angle) + samples[i] * Math.sin(angle)
+    }
+  }
+  return playBuffer(context, buffer, volume, destination)
 }

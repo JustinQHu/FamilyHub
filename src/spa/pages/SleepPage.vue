@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import {
-  createNoiseStream, normalizeSoundSettings, sessionEndTime, volumeToGain
+  createNatureStream, createNoiseStream, natureSounds, normalizeSoundSettings, sessionEndTime, volumeToGain
 } from '../services/sleepAudio.js'
 import { t } from '../services/i18n.js'
 
@@ -33,6 +33,7 @@ let stopAt
 let timer
 let disposed = false
 let playbackVersion = 0
+let loadController
 const mediaActions = new Set()
 
 function setMediaAction(action, handler) {
@@ -71,6 +72,8 @@ function saveSoundSettings() {
 function stopSound(message) {
   clearTimeout(timer)
   playbackVersion++
+  loadController?.abort()
+  loadController = null
   if (audio) {
     const oldAudio = audio
     audio = null
@@ -158,6 +161,7 @@ async function startSound() {
   saveSettings()
   starting.value = true
   status.value = t('sleep.starting')
+  const version = playbackVersion
   try {
     stopAt = sessionEndTime(settings)
     const AudioContext = window.AudioContext || window.webkitAudioContext
@@ -176,7 +180,29 @@ async function startSound() {
     }
     context = new AudioContext()
     const newContext = context
-    const noise = createNoiseStream(newContext, settings.noise, settings.volume)
+    loadController = new AbortController()
+    let noise
+    let playbackStarted = false
+    if (natureSounds.includes(settings.noise)) {
+      const destination = newContext.createMediaStreamDestination()
+      stream = destination.stream
+      newAudio.srcObject = stream
+      const playback = Promise.all([newContext.resume(), newAudio.play()])
+      ;[noise] = await Promise.all([
+        createNatureStream(newContext, settings.noise, settings.volume, loadController.signal, destination),
+        playback
+      ])
+      playbackStarted = true
+    } else {
+      noise = createNoiseStream(newContext, settings.noise, settings.volume)
+    }
+    if (disposed || version !== playbackVersion) {
+      noise.source.stop()
+      noise.source.disconnect()
+      for (const track of noise.stream.getTracks()) track.stop()
+      return
+    }
+    loadController = null
     source = noise.source
     gain = noise.gain
     stream = noise.stream
@@ -204,7 +230,7 @@ async function startSound() {
       stopSound('')
       error.value = t('sleep.err.failed')
     }
-    await Promise.all([newContext.resume(), newAudio.play()])
+    if (!playbackStarted) await Promise.all([newContext.resume(), newAudio.play()])
     if (disposed || audio !== newAudio) return
     if (newContext.state !== 'running') throw new Error(t('sleep.err.cannotStart'))
     playing.value = true
@@ -212,7 +238,7 @@ async function startSound() {
     if ('mediaSession' in navigator) {
       if ('MediaMetadata' in window) {
         navigator.mediaSession.metadata = new MediaMetadata({
-          title: t('sleep.noiseTitle', { noise: t(`sleep.${settings.noise}`) }),
+          title: t(`sleep.${settings.noise}`),
           artist: t('sleep.artist')
         })
       }
@@ -223,8 +249,10 @@ async function startSound() {
     }
     checkStopTime()
   } catch (cause) {
-    stopSound('')
-    error.value = cause instanceof Error ? cause.message : t('sleep.err.start')
+    if (!disposed && version === playbackVersion) {
+      stopSound('')
+      error.value = cause instanceof Error ? cause.message : t('sleep.err.start')
+    }
   } finally {
     starting.value = false
   }
@@ -286,11 +314,28 @@ onUnmounted(() => {
         <section>
           <h2>{{ t('sleep.background') }}</h2>
           <fieldset :disabled="playing || starting">
-            <legend>{{ t('sleep.chooseNoise') }}</legend>
+            <legend>{{ t('sleep.noiseGroup') }}</legend>
             <label class="choice"><input v-model="settings.noise" type="radio" name="noise" value="white" required> <span><strong>{{ t('sleep.white') }}</strong><small>{{ t('sleep.whiteHint') }}</small></span></label>
             <label class="choice"><input v-model="settings.noise" type="radio" name="noise" value="pink"> <span><strong>{{ t('sleep.pink') }}</strong><small>{{ t('sleep.pinkHint') }}</small></span></label>
             <label class="choice"><input v-model="settings.noise" type="radio" name="noise" value="brown"> <span><strong>{{ t('sleep.brown') }}</strong><small>{{ t('sleep.brownHint') }}</small></span></label>
           </fieldset>
+          <fieldset class="nature" :disabled="playing || starting">
+            <legend>{{ t('sleep.natureGroup') }}</legend>
+            <label v-for="sound in natureSounds" :key="sound" class="choice">
+              <input v-model="settings.noise" type="radio" name="noise" :value="sound">
+              <span><strong>{{ t(`sleep.${sound}`) }}</strong><small>{{ t(`sleep.${sound}Hint`) }}</small></span>
+            </label>
+          </fieldset>
+          <details class="credits">
+            <summary>{{ t('sleep.credits') }}</summary>
+            <ul>
+              <li><a href="https://commons.wikimedia.org/wiki/File:Sound_of_light_rainfall.ogg" target="_blank" rel="noopener noreferrer">Sound of light rainfall</a> — Mijesty, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></li>
+              <li><a href="https://commons.wikimedia.org/wiki/File:Sea_waves.wav" target="_blank" rel="noopener noreferrer">Sea waves</a> — Ganesh Mohan T, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></li>
+              <li><a href="https://commons.wikimedia.org/wiki/File:Water_fall.ogg" target="_blank" rel="noopener noreferrer">Water fall</a> — Benzband, <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a></li>
+              <li><a href="https://commons.wikimedia.org/wiki/File:Bourne_woods_windy_2020-05-05_0757.mp3" target="_blank" rel="noopener noreferrer">Bourne woods windy</a> — Robert EA Harvey, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></li>
+            </ul>
+            <p>{{ t('sleep.creditsChanges') }}</p>
+          </details>
           <label class="volume">
             <span>{{ t('sleep.volume') }} <span class="volume-value" aria-hidden="true">{{ settings.volume }}%</span></span>
             <input v-model.number="settings.volume" type="range" min="0" max="100" step="1" :disabled="starting"
@@ -338,6 +383,10 @@ input[type="time"], input[type="number"] { width: 100%; min-height: 48px; paddin
 .session-detail { margin-top: 1rem; }
 .session-help { margin-top: .5rem; color: var(--color-text-muted); font-size: .85rem; }
 fieldset { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; padding: 0; border: 0; }
+.nature, .credits { margin-top: 1.2rem; }
+.credits { color: var(--color-text-muted); font-size: .82rem; }
+.credits summary { cursor: pointer; }
+.credits ul { padding-left: 1.25rem; }
 legend { margin-bottom: .6rem; color: var(--color-text-muted); font-size: .9rem; }
 .choice { display: flex; align-items: center; gap: .7rem; min-width: 0; padding: 1rem .75rem; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface-soft); cursor: pointer; }
 .choice:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary-soft); }

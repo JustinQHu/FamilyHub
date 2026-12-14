@@ -62,7 +62,7 @@ Statistics and history use the same `app_id` selection and authorization as
 planner items. Deleting an item removes its completion history and counts.
 History accepts limits from 1 to 100; timestamps are UTC.
 
-### App Store and Family Apps
+### Explore Apps and Family Apps
 - `GET /api/app-catalog` - List available app templates (requires a family session)
 - `GET /api/family/apps` - List accessible app instances in the active Family Space
 - `GET /api/family/members` - List members available for app access selection (owner only); IDs are membership IDs
