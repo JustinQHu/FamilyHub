@@ -1,10 +1,35 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  babyRecordingSounds, createNatureStream, createNoiseStream, createRecordedStream, makeNoiseSamples, natureSounds, nextWakeTime,
-  normalizeSoundSettings, sessionEndTime, volumeToGain
+  attachAudioStream, createBundledRecordingStream, createNoiseStream, createRecordedStream, makeNoiseSamples,
+  nextWakeTime, normalizeSoundSettings, recordingSounds, sessionEndTime, volumeToGain
 } from '../../src/spa/services/sleepAudio.js'
 import { encodeVoiceWav } from '../../src/spa/services/voiceRecording.js'
+
+test('attaching the existing stream after recording loads does not interrupt playback', () => {
+  let assigned
+  let assignments = 0
+  const audio = {
+    paused: true,
+    get srcObject() { return assigned },
+    set srcObject(value) {
+      assignments++
+      assigned = value
+      this.paused = true
+    }
+  }
+  const stream = {}
+  attachAudioStream(audio, stream)
+  audio.paused = false
+  attachAudioStream(audio, stream)
+  assert.equal(audio.paused, false)
+  assert.equal(assignments, 1)
+
+  const anotherStream = {}
+  attachAudioStream(audio, anotherStream)
+  assert.equal(audio.srcObject, anotherStream)
+  assert.equal(assignments, 2)
+})
 
 test('wake time is the next occurrence, including the following day', () => {
   const now = new Date(2026, 11, 11, 22, 30)
@@ -99,42 +124,62 @@ test('noise plays as a continuously looping stream with adjustable gain', () => 
   assert.equal(source.started, true)
 })
 
-test('nature recordings are valid saved settings and play with a seamless stereo loop', async (t) => {
+test('bundled recordings are valid saved settings and play with a seamless stereo loop', async (t) => {
   const saved = { bedtime: '22:00', wakeTime: '07:00', volume: 15, stopMode: 'continuous', durationMinutes: 30 }
-  for (const noise of natureSounds) assert.equal(normalizeSoundSettings({ ...saved, noise }).noise, noise)
+  assert.deepEqual(recordingSounds, ['rain', 'ocean', 'waterfall', 'wind', 'stream', 'fan', 'lullaby'])
+  for (const noise of recordingSounds) assert.equal(normalizeSoundSettings({ ...saved, noise }).noise, noise)
   const channels = [new Float32Array(1000).fill(0.1), new Float32Array(1000).fill(0.2)]
   const buffer = { duration: 1, sampleRate: 1000, length: 1000, numberOfChannels: 2, getChannelData: i => channels[i] }
   const destination = { stream: {} }
   const gain = { gain: {}, connect: target => assert.equal(target, destination) }
-  const source = { connect: () => gain, start: () => { source.started = true } }
+  const source = { connect: () => gain, start: (...args) => { source.startArgs = args } }
   const context = { decodeAudioData: async () => buffer, createBufferSource: () => source, createGain: () => gain }
   const fetchMock = t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array([1])))
-  const result = await createNatureStream(context, 'rain', 15, undefined, destination)
+  const result = await createBundledRecordingStream(context, 'rain', 15, undefined, destination)
   assert.equal(fetchMock.mock.calls[0].arguments[0], '/sounds/rain.mp3')
   assert.equal(result.stream, destination.stream)
   assert.equal(source.loop, true)
   assert.equal(source.loopStart, 0.1)
-  assert.equal(source.started, true)
+  assert.deepEqual(source.startArgs, [0, 0])
   assert.equal(gain.gain.value, volumeToGain(15))
   for (const samples of channels) assert.equal(samples.at(-1), samples[99])
 })
 
-test('nature recording loading surfaces errors and aborts before starting audio', async (t) => {
+test('wind skips its quiet opening on start and on every seamless loop', async (t) => {
+  const samples = new Float32Array(4000)
+  for (let i = 2000; i < samples.length; i++) samples[i] = (i - 1999) / 4000
+  const buffer = { duration: 4, sampleRate: 1000, length: 4000, numberOfChannels: 1, getChannelData: () => samples }
+  const destination = { stream: {} }
+  const gain = { gain: {}, connect: () => destination }
+  const source = { connect: () => gain, start: (...args) => { source.startArgs = args } }
+  const context = { decodeAudioData: async () => buffer, createBufferSource: () => source, createGain: () => gain }
+  t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array([1])))
+
+  await createBundledRecordingStream(context, 'wind', 15, undefined, destination)
+  assert.deepEqual(source.startArgs, [0, 2])
+  assert.equal(source.loopStart, 2.1)
+  assert.equal(source.loopEnd, 4)
+  assert.equal(samples.at(-1), samples[2099])
+
+  context.decodeAudioData = async () => ({ duration: 2.2 })
+  await assert.rejects(createBundledRecordingStream(context, 'wind', 15, undefined, destination), /too short/)
+})
+
+test('recording loading surfaces errors and aborts before starting audio', async (t) => {
   const fetchMock = t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 404 }))
-  await assert.rejects(createNatureStream({}, 'rain', 15), /Could not load sound recording/)
-  await assert.rejects(createNatureStream({}, '../bad', 15), /valid nature sound/)
+  await assert.rejects(createBundledRecordingStream({}, 'rain', 15), /Could not load sound recording/)
+  await assert.rejects(createBundledRecordingStream({}, '../bad', 15), /valid sound recording/)
   fetchMock.mock.mockImplementation(async () => new Response(new Uint8Array([1])))
   const controller = new AbortController()
   const context = {
     decodeAudioData: async () => { controller.abort(); return {} },
     createBufferSource: () => { throw new Error('must not start') }
   }
-  await assert.rejects(createNatureStream(context, 'wind', 15, controller.signal), { name: 'AbortError' })
+  await assert.rejects(createBundledRecordingStream(context, 'wind', 15, controller.signal), { name: 'AbortError' })
 })
 
-test('baby fan recording is saved and loaded as a local audio asset', async (t) => {
+test('fan recording is saved and loaded as a local audio asset', async (t) => {
   const saved = { bedtime: '22:00', wakeTime: '07:00', volume: 5, stopMode: 'duration', durationMinutes: 30, noise: 'fan' }
-  assert.ok(babyRecordingSounds.includes('fan'))
   assert.equal(normalizeSoundSettings(saved).noise, 'fan')
   const buffer = { duration: 1, sampleRate: 10, length: 10, numberOfChannels: 1, getChannelData: () => new Float32Array(10) }
   const destination = { stream: {} }
@@ -142,7 +187,7 @@ test('baby fan recording is saved and loaded as a local audio asset', async (t) 
   const source = { connect: () => gain, start: () => {} }
   const context = { decodeAudioData: async () => buffer, createBufferSource: () => source, createGain: () => gain }
   const fetchMock = t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array([1])))
-  await createNatureStream(context, 'fan', 5, undefined, destination)
+  await createBundledRecordingStream(context, 'fan', 5, undefined, destination)
   assert.equal(fetchMock.mock.calls[0].arguments[0], '/sounds/fan.wav')
 })
 
@@ -151,7 +196,6 @@ test('new baby sounds and caregiver voice are valid saved settings', () => {
   for (const noise of ['brown', 'wind', 'stream', 'lullaby', 'voice']) {
     assert.equal(normalizeSoundSettings({ ...saved, noise }).noise, noise)
   }
-  for (const sound of ['stream', 'lullaby']) assert.ok(babyRecordingSounds.includes(sound))
 })
 
 test('local recordings stop loading when cancelled and reject short audio', async () => {

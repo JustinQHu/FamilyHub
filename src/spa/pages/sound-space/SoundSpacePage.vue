@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import VoiceRecording from './VoiceRecording.vue'
 import {
-  babyRecordingSounds, createNatureStream, createNoiseStream, createRecordedStream, natureSounds, normalizeSoundSettings, sessionEndTime, volumeToGain
+  attachAudioStream, createBundledRecordingStream, createNoiseStream, createRecordedStream, recordingSounds, normalizeSoundSettings, sessionEndTime, volumeToGain
 } from '@/services/sleepAudio.js'
 import { loadVoiceRecording } from '@/services/voiceRecording.js'
 import { t } from '@/services/i18n.js'
@@ -20,7 +20,6 @@ const settings = reactive({
   bedtime: '22:00', wakeTime: '07:00', noise: 'pink', volume: props.baby ? 5 : 15,
   stopMode: props.baby ? 'duration' : 'continuous', durationMinutes: 30
 })
-const recordings = computed(() => props.baby ? babyRecordingSounds : natureSounds)
 const form = ref(null)
 const status = ref('')
 const error = ref('')
@@ -196,17 +195,17 @@ async function startSound() {
     const signal = loadController.signal
     let noise
     let playbackStarted = false
-    if (recordings.value.includes(settings.noise) || settings.noise === 'voice') {
+    if (recordingSounds.includes(settings.noise) || settings.noise === 'voice') {
       const destination = newContext.createMediaStreamDestination()
       stream = destination.stream
-      newAudio.srcObject = stream
+      attachAudioStream(newAudio, stream)
       const playback = Promise.all([newContext.resume(), newAudio.play()])
       const recording = settings.noise === 'voice'
         ? loadVoiceRecording(props.appId).then(blob => {
           if (!blob?.size) throw new Error(t('baby.voiceMissing'))
           return blob.arrayBuffer()
         }).then(data => createRecordedStream(newContext, data, settings.volume, signal, destination))
-        : createNatureStream(newContext, settings.noise, settings.volume, signal, destination)
+        : createBundledRecordingStream(newContext, settings.noise, settings.volume, signal, destination)
       ;[noise] = await Promise.all([recording, playback])
       playbackStarted = true
     } else {
@@ -222,7 +221,7 @@ async function startSound() {
     source = noise.source
     gain = noise.gain
     stream = noise.stream
-    newAudio.srcObject = stream
+    attachAudioStream(newAudio, stream)
     newContext.onstatechange = () => {
       if (context === newContext && playing.value && newContext.state !== 'running') {
         status.value = t('sleep.interrupted')
@@ -250,7 +249,8 @@ async function startSound() {
     if (disposed || audio !== newAudio) return
     if (newContext.state !== 'running') throw new Error(t('sleep.err.cannotStart'))
     playing.value = true
-    status.value = playingStatus()
+    paused.value = newAudio.paused
+    status.value = paused.value ? (stopAt ? t('sleep.pausedUntil') : t('sleep.paused')) : playingStatus()
     if ('mediaSession' in navigator) {
       if ('MediaMetadata' in window) {
         navigator.mediaSession.metadata = new MediaMetadata({
@@ -261,7 +261,7 @@ async function startSound() {
       setMediaAction('play', () => void resumeSound())
       setMediaAction('pause', () => audio?.pause())
       setMediaAction('stop', () => stopSound(t('sleep.stopped')))
-      navigator.mediaSession.playbackState = 'playing'
+      navigator.mediaSession.playbackState = paused.value ? 'paused' : 'playing'
     }
     checkStopTime()
   } catch (cause) {
@@ -324,16 +324,7 @@ onUnmounted(() => {
     </header>
     <div class="sleep-card">
       <form ref="form" @submit.prevent="saveSoundSettings">
-        <template v-if="baby">
-          <p class="baby-guidance">{{ t('baby.guidance') }} <a href="https://www.healthychildren.org/English/news/Pages/sounds-the-alarm-on-excessive-noise-and-risks-to-children.aspx" target="_blank" rel="noopener noreferrer">{{ t('baby.guidanceLink') }}</a></p>
-          <div class="actions baby-actions">
-            <button type="button" :disabled="playing || starting || voiceBusy" @click="startSound">{{ t('sleep.start') }}</button>
-            <button v-if="playing && paused" type="button" @click="resumeSound">{{ t('sleep.resume') }}</button>
-            <button type="button" class="secondary" :disabled="!playing" @click="stopSound(t('sleep.stopped'))">{{ t('sleep.stop') }}</button>
-          </div>
-          <p v-if="status" class="status" role="status" aria-live="polite">{{ status }}</p>
-          <p v-if="error" class="error" role="alert">{{ error }}</p>
-        </template>
+        <p v-if="baby" class="baby-guidance">{{ t('baby.guidance') }} <a href="https://www.healthychildren.org/English/news/Pages/sounds-the-alarm-on-excessive-noise-and-risks-to-children.aspx" target="_blank" rel="noopener noreferrer">{{ t('baby.guidanceLink') }}</a></p>
         <section>
           <h2>{{ t('sleep.session') }}</h2>
           <fieldset :disabled="playing || starting">
@@ -362,8 +353,8 @@ onUnmounted(() => {
             <label class="choice"><input v-model="settings.noise" type="radio" name="noise" value="brown"> <span><strong>{{ t('sleep.brown') }}</strong><small>{{ t('sleep.brownHint') }}</small></span></label>
           </fieldset>
           <fieldset class="nature" :disabled="playing || starting">
-            <legend>{{ t(baby ? 'baby.recordings' : 'sleep.natureGroup') }}</legend>
-            <label v-for="sound in recordings" :key="sound" class="choice">
+            <legend>{{ t('sleep.recordings') }}</legend>
+            <label v-for="sound in recordingSounds" :key="sound" class="choice">
               <input v-model="settings.noise" type="radio" name="noise" :value="sound">
               <span><strong>{{ t(`sleep.${sound}`) }}</strong><small>{{ t(`sleep.${sound}Hint`) }}</small></span>
             </label>
@@ -376,18 +367,17 @@ onUnmounted(() => {
             @availability="updateVoiceAvailability" @busy="voiceBusy = $event" @select="selectVoice"
             @deleted="voiceDeleted" @error="error = $event" />
           <details class="credits">
-            <summary>{{ t(baby ? 'baby.credits' : 'sleep.credits') }}</summary>
+            <summary>{{ t('sleep.credits') }}</summary>
             <ul>
               <li><a href="https://commons.wikimedia.org/wiki/File:Sound_of_light_rainfall.ogg" target="_blank" rel="noopener noreferrer">Sound of light rainfall</a> — Mijesty, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></li>
               <li><a href="https://commons.wikimedia.org/wiki/File:Sea_waves.wav" target="_blank" rel="noopener noreferrer">Sea waves</a> — Ganesh Mohan T, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></li>
-              <li v-if="!baby"><a href="https://commons.wikimedia.org/wiki/File:Water_fall.ogg" target="_blank" rel="noopener noreferrer">Water fall</a> — Benzband, <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a></li>
-              <li v-if="!baby"><a href="https://commons.wikimedia.org/wiki/File:Bourne_woods_windy_2020-05-05_0757.mp3" target="_blank" rel="noopener noreferrer">Bourne woods windy</a> — Robert EA Harvey, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></li>
-              <li v-if="baby"><a href="https://commons.wikimedia.org/wiki/File:Sounds_made_by_a_fan.wav" target="_blank" rel="noopener noreferrer">Sounds made by a fan</a> — Doggo19292, <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a></li>
-              <li v-if="baby"><a href="https://commons.wikimedia.org/wiki/File:Bourne_woods_windy_2020-05-05_0757.mp3" target="_blank" rel="noopener noreferrer">Bourne woods windy</a> — Robert EA Harvey, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></li>
-              <li v-if="baby"><a href="https://commons.wikimedia.org/wiki/File:Brook_sound.ogg" target="_blank" rel="noopener noreferrer">Brook sound</a> — TwoWings, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a></li>
-              <li v-if="baby"><a href="https://commons.wikimedia.org/wiki/File:Lullaby_wound_up_clock_guten_abend_gute_nacht.ogg" target="_blank" rel="noopener noreferrer">Lullaby wound up clock</a> — stephan, <a href="https://commons.wikimedia.org/wiki/Template:PD-author" target="_blank" rel="noopener noreferrer">public domain</a></li>
+              <li><a href="https://commons.wikimedia.org/wiki/File:Water_fall.ogg" target="_blank" rel="noopener noreferrer">Water fall</a> — Benzband, <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a></li>
+              <li><a href="https://commons.wikimedia.org/wiki/File:Bourne_woods_windy_2020-05-05_0757.mp3" target="_blank" rel="noopener noreferrer">Bourne woods windy</a> — Robert EA Harvey, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></li>
+              <li><a href="https://commons.wikimedia.org/wiki/File:Brook_sound.ogg" target="_blank" rel="noopener noreferrer">Brook sound</a> — TwoWings, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a></li>
+              <li><a href="https://commons.wikimedia.org/wiki/File:Sounds_made_by_a_fan.wav" target="_blank" rel="noopener noreferrer">Sounds made by a fan</a> — Doggo19292, <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a></li>
+              <li><a href="https://commons.wikimedia.org/wiki/File:Lullaby_wound_up_clock_guten_abend_gute_nacht.ogg" target="_blank" rel="noopener noreferrer">Lullaby wound up clock</a> — stephan, <a href="https://commons.wikimedia.org/wiki/Template:PD-author" target="_blank" rel="noopener noreferrer">public domain</a></li>
             </ul>
-            <p>{{ t(baby ? 'baby.creditsChanges' : 'sleep.creditsChanges') }}</p>
+            <p>{{ t('sleep.creditsChanges') }}</p>
           </details>
           <label class="volume">
             <span>{{ t('sleep.volume') }} <span class="volume-value" aria-hidden="true">{{ settings.volume }}%</span></span>
@@ -409,12 +399,12 @@ onUnmounted(() => {
         </section>
         <div class="actions">
           <button type="submit" class="secondary" :disabled="playing || starting">{{ t('sleep.save') }}</button>
-          <button v-if="!baby" type="button" :disabled="playing || starting" @click="startSound">{{ t('sleep.start') }}</button>
-          <button v-if="!baby && playing && paused" type="button" @click="resumeSound">{{ t('sleep.resume') }}</button>
-          <button v-if="!baby" type="button" class="secondary" :disabled="!playing" @click="stopSound(t('sleep.stopped'))">{{ t('sleep.stop') }}</button>
+          <button type="button" :disabled="playing || starting || voiceBusy" @click="startSound">{{ t('sleep.start') }}</button>
+          <button v-if="playing && paused" type="button" @click="resumeSound">{{ t('sleep.resume') }}</button>
+          <button type="button" class="secondary" :disabled="!playing" @click="stopSound(t('sleep.stopped'))">{{ t('sleep.stop') }}</button>
         </div>
-        <p v-if="!baby && status" class="status" role="status" aria-live="polite">{{ status }}</p>
-        <p v-if="!baby && error" class="error" role="alert">{{ error }}</p>
+        <p v-if="status" class="status" role="status" aria-live="polite">{{ status }}</p>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
       </form>
       <p class="note">{{ t('sleep.note') }}</p>
     </div>
@@ -435,8 +425,7 @@ h2 { margin-bottom: .75rem; color: var(--color-heading); font-size: 1.12rem; fon
 input[type="time"], input[type="number"] { width: 100%; min-height: 48px; padding: .65rem .8rem; border: 1px solid var(--color-border-strong); border-radius: 10px; color: var(--color-heading); background: var(--color-surface-soft); font: inherit; }
 .session-detail { margin-top: 1rem; }
 .session-help { margin-top: .5rem; color: var(--color-text-muted); font-size: .85rem; }
-.baby-guidance { color: var(--color-text-muted); font-size: .9rem; }
-.baby-actions { margin: 1rem 0 1.5rem; }
+.baby-guidance { margin-bottom: 1.5rem; color: var(--color-text-muted); font-size: .9rem; }
 fieldset { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; padding: 0; border: 0; }
 .nature, .credits { margin-top: 1.2rem; }
 .credits { color: var(--color-text-muted); font-size: .82rem; }

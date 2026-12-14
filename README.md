@@ -111,7 +111,7 @@ Direct visits and refreshes work at each URL. Existing `/planner/` and `/sleep/`
 
 ### Sound Space
 
-1. Choose white, pink, or brown noise, or a nature recording (rain, ocean waves, waterfall, or wind), and a volume. Play until stopped, set a duration from 1 to 1,440 minutes, or choose a stop time for a sleep schedule.
+1. Choose white, pink, or brown noise, or a sound recording (rain, ocean waves, waterfall, wind, stream, fan, or music-box lullaby), and a volume. Play until stopped, set a duration from 1 to 1,440 minutes, or choose a stop time for a sleep schedule.
 2. Select **Start sound** to begin playback, or **Save settings** to keep the choices on this device.
 3. Volume changes made during playback are saved automatically.
 
@@ -119,11 +119,11 @@ Sound can continue when visiting App Home or Explore Apps, or while locking the 
 
 **Browser-local storage**: Settings are stored separately per Sound Space instance in the browser, not shared through the backend or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them. Existing spaces' original Sound Space can read the previous device-local settings. Access is rechecked while the app is open, but revoking access cannot erase previously saved local settings or guarantee that offline playback stops immediately.
 
-Nature recordings are bundled with the SPA and loaded when selected. Source and license credits are available in Sound Space.
+Sound recordings are bundled with the SPA and loaded when selected. Source and license credits are available in both sound apps.
 
 ### Baby Sound Space
 
-Owners can add one or more Baby Sound Space instances through Explore Apps, with the same member access controls as other apps. Each instance has independent browser-local settings and uses the same playback controls and limitations as Sound Space. It offers white, pink, and brown noise, rain, ocean waves, wind, a stream, a fan, and a music-box lullaby. New instances start with a low app volume and a 30-minute timer; both are adjustable and are not guarantees of a safe sound level or duration.
+Owners can add one or more Baby Sound Space instances through Explore Apps, with the same member access controls as other apps. Each instance has independent browser-local settings and uses the same noise and sound recordings, playback controls, and limitations as Sound Space. New instances start with a low app volume and a 30-minute timer; both are adjustable and are not guarantees of a safe sound level or duration.
 
 Caregivers can record up to 60 seconds of their voice using the microphone, then play it on a loop, replace it, or delete it. Microphone access requires browser permission and a secure context; leaving the page or switching tabs cancels an active recording. The recording is stored in this browser's local storage database per app instance, never uploaded or synced. Anyone using the same browser profile can access it; clearing browser storage deletes it, and revoking app access cannot remotely erase it.
 

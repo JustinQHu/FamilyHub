@@ -1,7 +1,9 @@
-export const natureSounds = ['rain', 'ocean', 'waterfall', 'wind']
-export const babyRecordingSounds = ['rain', 'ocean', 'wind', 'stream', 'fan', 'lullaby']
-const recordingSounds = [...new Set([...natureSounds, ...babyRecordingSounds])]
+export const recordingSounds = ['rain', 'ocean', 'waterfall', 'wind', 'stream', 'fan', 'lullaby']
 const noiseSounds = ['white', 'pink', 'brown']
+
+export function attachAudioStream(audio, stream) {
+  if (audio.srcObject !== stream) audio.srcObject = stream
+}
 
 export function volumeToGain(volume) {
   return (volume / 100) ** 2 * 0.3
@@ -79,15 +81,16 @@ export function makeNoiseSamples(type, length, sampleRate, random = Math.random)
   return samples
 }
 
-function playBuffer(context, buffer, volume, destination = context.createMediaStreamDestination()) {
+function playBuffer(context, buffer, volume, destination = context.createMediaStreamDestination(), offset = 0) {
   const source = context.createBufferSource()
   source.buffer = buffer
   source.loop = true
-  source.loopStart = 0.1
+  source.loopStart = offset + 0.1
+  if (offset > 0) source.loopEnd = buffer.duration
   const gain = context.createGain()
   gain.gain.value = volumeToGain(volume)
   source.connect(gain).connect(destination)
-  source.start()
+  source.start(0, offset)
   return { source, gain, stream: destination.stream }
 }
 
@@ -97,24 +100,25 @@ export function createNoiseStream(context, type, volume) {
   return playBuffer(context, buffer, volume)
 }
 
-export async function createNatureStream(context, type, volume, signal, destination) {
-  if (!recordingSounds.includes(type)) throw new Error('Choose a valid nature sound.')
+export async function createBundledRecordingStream(context, type, volume, signal, destination) {
+  if (!recordingSounds.includes(type)) throw new Error('Choose a valid sound recording.')
   const response = await fetch(`/sounds/${type}.${type === 'fan' ? 'wav' : 'mp3'}`, { signal })
   if (!response.ok) throw new Error(`Could not load sound recording (${response.status}).`)
-  return createRecordedStream(context, await response.arrayBuffer(), volume, signal, destination)
+  return createRecordedStream(context, await response.arrayBuffer(), volume, signal, destination, type === 'wind' ? 2 : 0)
 }
 
-export async function createRecordedStream(context, data, volume, signal, destination) {
+export async function createRecordedStream(context, data, volume, signal, destination, offset = 0) {
   const buffer = await context.decodeAudioData(data)
   if (signal?.aborted) throw new DOMException('Sound loading cancelled.', 'AbortError')
-  if (buffer.duration <= 0.2) throw new Error('Sound recording is too short.')
+  if (buffer.duration <= offset + 0.2) throw new Error('Sound recording is too short.')
   const fade = Math.floor(buffer.sampleRate * 0.1)
+  const start = Math.floor(offset * buffer.sampleRate)
   for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
     const samples = buffer.getChannelData(channel)
     for (let i = 0; i < fade; i++) {
       const angle = (i + 1) / fade * Math.PI / 2
-      samples[buffer.length - fade + i] = samples[buffer.length - fade + i] * Math.cos(angle) + samples[i] * Math.sin(angle)
+      samples[buffer.length - fade + i] = samples[buffer.length - fade + i] * Math.cos(angle) + samples[start + i] * Math.sin(angle)
     }
   }
-  return playBuffer(context, buffer, volume, destination)
+  return playBuffer(context, buffer, volume, destination, offset)
 }
