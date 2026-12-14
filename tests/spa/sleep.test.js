@@ -5,6 +5,56 @@ import {
   nextWakeTime, normalizeSoundSettings, recordingSounds, sessionEndTime, volumeToGain
 } from '../../src/spa/services/sleepAudio.js'
 import { encodeVoiceWav } from '../../src/spa/services/voiceRecording.js'
+import { appendPlaybackEvent, loadPlaybackEvents } from '../../src/spa/services/sleepPlaybackLog.js'
+
+test('playback diagnostics preserve an interruption before a later deadline check across reloads', () => {
+  const saved = new Map()
+  const storage = { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) }
+  const scheduledEnd = '2026-12-14T12:00:00.000Z'
+  let events = appendPlaybackEvent([], 'audio-pause', { scheduledEnd }, new Date('2026-12-14T05:00:00Z'))
+  events = appendPlaybackEvent(events, 'stopped', { reason: 'deadline-reached', scheduledEnd }, new Date('2026-12-14T13:00:00Z'))
+  storage.setItem('sound-a', JSON.stringify(events))
+  assert.deepEqual(loadPlaybackEvents(storage, 'sound-a'), events)
+  assert.deepEqual(loadPlaybackEvents(storage, 'sound-b'), [])
+  assert.equal(events[0].observedAt, '2026-12-14T05:00:00.000Z')
+  assert.equal(events[1].observedAt, '2026-12-14T13:00:00.000Z')
+  assert.equal(events[1].scheduledEnd, scheduledEnd)
+})
+
+test('playback diagnostics retain only the latest 100 events and reject corrupt saved logs', () => {
+  let events = []
+  for (let i = 0; i < 105; i++) events = appendPlaybackEvent(events, 'context-state-change', { contextTimeSeconds: i })
+  assert.equal(events.length, 100)
+  assert.equal(events[0].contextTimeSeconds, 5)
+  assert.equal(events.at(-1).contextTimeSeconds, 104)
+  for (const saved of ['{', '{}', '[{"event":"stopped","observedAt":"invalid"}]']) {
+    assert.throws(() => loadPlaybackEvents({ getItem: () => saved }, 'sound-a'))
+  }
+  assert.throws(() => loadPlaybackEvents({ getItem: () => { throw new Error('Storage unavailable') } }, 'sound-a'),
+    /Storage unavailable/)
+})
+
+test('overnight schedule and diagnostic offsets use Eastern local time in winter and summer', () => {
+  const originalTZ = process.env.TZ
+  process.env.TZ = 'America/New_York'
+  try {
+    for (const [start, expectedEnd, offset] of [
+      ['2026-12-13T21:30:00-05:00', '2026-12-14T12:00:00.000Z', -300],
+      ['2026-07-13T21:30:00-04:00', '2026-07-14T11:00:00.000Z', -240]
+    ]) {
+      const now = new Date(start)
+      const end = sessionEndTime({ stopMode: 'at-time', wakeTime: '07:00' }, now)
+      assert.equal(end.toISOString(), expectedEnd)
+      assert.equal((end - now) / 3600000, 9.5)
+      const [entry] = appendPlaybackEvent([], 'start-requested', { scheduledEnd: end.toISOString() }, now)
+      assert.equal(entry.timeZone, 'America/New_York')
+      assert.equal(entry.utcOffsetMinutes, offset)
+    }
+  } finally {
+    if (originalTZ === undefined) delete process.env.TZ
+    else process.env.TZ = originalTZ
+  }
+})
 
 test('attaching the existing stream after recording loads does not interrupt playback', () => {
   let assigned

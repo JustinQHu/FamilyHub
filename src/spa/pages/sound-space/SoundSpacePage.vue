@@ -5,6 +5,7 @@ import {
   attachAudioStream, createBundledRecordingStream, createNoiseStream, createRecordedStream, recordingSounds, normalizeSoundSettings, sessionEndTime, volumeToGain
 } from '@/services/sleepAudio.js'
 import { loadVoiceRecording } from '@/services/voiceRecording.js'
+import { appendPlaybackEvent, loadPlaybackEvents } from '@/services/sleepPlaybackLog.js'
 import { t } from '@/services/i18n.js'
 
 const props = defineProps({
@@ -16,6 +17,10 @@ const props = defineProps({
 })
 const oldStorageKey = 'familyplanner-acoustic-sleep-v1'
 const storageKey = props.appId ? `familyhub-sound-space-${props.appId}` : oldStorageKey
+const diagnosticsKey = `${storageKey}-playback-log`
+const playbackEvents = ref([])
+const diagnosticsError = ref('')
+const diagnosticsText = computed(() => JSON.stringify(playbackEvents.value, null, 2))
 const settings = reactive({
   bedtime: '22:00', wakeTime: '07:00', noise: 'pink', volume: props.baby ? 5 : 15,
   stopMode: props.baby ? 'duration' : 'continuous', durationMinutes: 30
@@ -41,6 +46,40 @@ let disposed = false
 let playbackVersion = 0
 let loadController
 const mediaActions = new Set()
+
+function logPlayback(event, details = {}) {
+  playbackEvents.value = appendPlaybackEvent(playbackEvents.value, event, {
+    scheduledEnd: stopAt?.toISOString() ?? null,
+    scheduledEndLocal: stopAt?.toString() ?? null,
+    visibility: document.visibilityState,
+    audioPaused: audio?.paused ?? null,
+    contextState: context?.state ?? null,
+    contextTimeSeconds: context?.currentTime ?? null,
+    ...details
+  })
+  try {
+    localStorage.setItem(diagnosticsKey, JSON.stringify(playbackEvents.value))
+  } catch (cause) {
+    diagnosticsError.value = t('sleep.diagnosticsError')
+    console.warn('Could not save playback diagnostics.', cause)
+  }
+}
+
+function clearDiagnostics() {
+  try {
+    localStorage.removeItem(diagnosticsKey)
+    playbackEvents.value = []
+    diagnosticsError.value = ''
+  } catch (cause) {
+    diagnosticsError.value = t('sleep.diagnosticsError')
+    console.warn('Could not clear playback diagnostics.', cause)
+  }
+}
+
+function observePage(event) {
+  logPlayback(event.type, { sessionActive: playing.value || starting.value })
+  if (event.type === 'visibilitychange' || event.type === 'focus' || event.type === 'pageshow') checkStopTime()
+}
 
 function setMediaAction(action, handler) {
   try {
@@ -75,7 +114,8 @@ function saveSoundSettings() {
   if (saveSettings()) status.value = t('sleep.saved')
 }
 
-function stopSound(message) {
+function stopSound(message, reason = 'button-stop') {
+  if (audio || playing.value || starting.value) logPlayback('stopped', { reason })
   clearTimeout(timer)
   playbackVersion++
   loadController?.abort()
@@ -128,7 +168,7 @@ function checkStopTime() {
   if (!audio || !stopAt) return
   const remaining = stopAt.getTime() - Date.now()
   if (remaining <= 0) {
-    stopSound(settings.stopMode === 'at-time' ? t('sleep.stoppedAtTime') : t('sleep.stoppedEnd'))
+    stopSound(settings.stopMode === 'at-time' ? t('sleep.stoppedAtTime') : t('sleep.stoppedEnd'), 'deadline-reached')
   } else {
     clearTimeout(timer)
     timer = setTimeout(checkStopTime, Math.min(remaining, 60_000))
@@ -147,6 +187,7 @@ async function resumeSound() {
   if (!audio) return
   const currentAudio = audio
   const version = playbackVersion
+  logPlayback('resume-requested')
   try {
     await Promise.all([context.resume(), currentAudio.play()])
     if (audio === currentAudio && version === playbackVersion && context.state === 'running') {
@@ -156,6 +197,7 @@ async function resumeSound() {
     }
   } catch {
     if (audio === currentAudio && version === playbackVersion) {
+      logPlayback('resume-failed')
       paused.value = true
       error.value = t('sleep.err.resume')
     }
@@ -175,6 +217,7 @@ async function startSound() {
   const version = playbackVersion
   try {
     stopAt = sessionEndTime(settings)
+    logPlayback('start-requested', { sound: settings.noise, stopMode: settings.stopMode })
     const AudioContext = window.AudioContext || window.webkitAudioContext
     if (!AudioContext) throw new Error(t('sleep.err.unsupported'))
     const newAudio = new Audio()
@@ -223,6 +266,7 @@ async function startSound() {
     stream = noise.stream
     attachAudioStream(newAudio, stream)
     newContext.onstatechange = () => {
+      if (context === newContext) logPlayback('context-state-change')
       if (context === newContext && playing.value && newContext.state !== 'running') {
         status.value = t('sleep.interrupted')
         paused.value = true
@@ -230,25 +274,33 @@ async function startSound() {
     }
     newAudio.onplay = () => {
       if (audio !== newAudio || newAudio.paused) return
+      logPlayback('audio-play')
       paused.value = false
       status.value = playingStatus()
       if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'
     }
     newAudio.onpause = () => {
       if (audio !== newAudio || !newAudio.paused) return
+      logPlayback('audio-pause')
       paused.value = true
       status.value = stopAt ? t('sleep.pausedUntil') : t('sleep.paused')
       if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'
     }
     newAudio.onerror = () => {
       if (audio !== newAudio) return
-      stopSound('')
+      stopSound('', 'audio-error')
       error.value = t('sleep.err.failed')
+    }
+    for (const event of ['waiting', 'stalled', 'ended']) {
+      newAudio.addEventListener(event, () => {
+        if (audio === newAudio) logPlayback(`audio-${event}`)
+      })
     }
     if (!playbackStarted) await Promise.all([newContext.resume(), newAudio.play()])
     if (disposed || audio !== newAudio) return
     if (newContext.state !== 'running') throw new Error(t('sleep.err.cannotStart'))
     playing.value = true
+    logPlayback('started')
     paused.value = newAudio.paused
     status.value = paused.value ? (stopAt ? t('sleep.pausedUntil') : t('sleep.paused')) : playingStatus()
     if ('mediaSession' in navigator) {
@@ -259,14 +311,17 @@ async function startSound() {
         })
       }
       setMediaAction('play', () => void resumeSound())
-      setMediaAction('pause', () => audio?.pause())
-      setMediaAction('stop', () => stopSound(t('sleep.stopped')))
+      setMediaAction('pause', () => {
+        logPlayback('media-pause')
+        audio?.pause()
+      })
+      setMediaAction('stop', () => stopSound(t('sleep.stopped'), 'media-stop'))
       navigator.mediaSession.playbackState = paused.value ? 'paused' : 'playing'
     }
     checkStopTime()
   } catch (cause) {
     if (!disposed && version === playbackVersion) {
-      stopSound('')
+      stopSound('', 'start-error')
       error.value = cause instanceof Error ? cause.message : t('sleep.err.start')
     }
   } finally {
@@ -296,6 +351,13 @@ function selectVoice() {
 
 onMounted(() => {
   try {
+    playbackEvents.value = loadPlaybackEvents(localStorage, diagnosticsKey)
+  } catch (cause) {
+    diagnosticsError.value = t('sleep.diagnosticsError')
+    console.warn('Could not load playback diagnostics.', cause)
+  }
+  logPlayback('page-mounted')
+  try {
     const saved = localStorage.getItem(storageKey)
       ?? (props.legacySettings ? localStorage.getItem(oldStorageKey) : null)
     if (saved !== null) {
@@ -304,14 +366,14 @@ onMounted(() => {
   } catch {
     error.value = t('sleep.err.load')
   }
-  document.addEventListener('visibilitychange', checkStopTime)
-  window.addEventListener('focus', checkStopTime)
+  document.addEventListener('visibilitychange', observePage)
+  for (const event of ['focus', 'pagehide', 'pageshow']) window.addEventListener(event, observePage)
 })
 onUnmounted(() => {
   disposed = true
-  document.removeEventListener('visibilitychange', checkStopTime)
-  window.removeEventListener('focus', checkStopTime)
-  stopSound('')
+  document.removeEventListener('visibilitychange', observePage)
+  for (const event of ['focus', 'pagehide', 'pageshow']) window.removeEventListener(event, observePage)
+  stopSound('', 'component-unmounted')
 })
 </script>
 
@@ -406,6 +468,13 @@ onUnmounted(() => {
         <p v-if="status" class="status" role="status" aria-live="polite">{{ status }}</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
       </form>
+      <details class="diagnostics">
+        <summary>{{ t('sleep.diagnostics') }}</summary>
+        <p>{{ t('sleep.diagnosticsHelp') }}</p>
+        <button type="button" class="secondary" @click="clearDiagnostics">{{ t('sleep.diagnosticsClear') }}</button>
+        <pre>{{ diagnosticsText }}</pre>
+      </details>
+      <p v-if="diagnosticsError" class="error" role="alert">{{ diagnosticsError }}</p>
       <p class="note">{{ t('sleep.note') }}</p>
     </div>
   </main>
@@ -453,6 +522,9 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .status, .error { margin: .8rem 0 0; }
 .error { color: var(--color-danger); }
 .note { margin: 1.5rem 0 0; padding-top: 1.25rem; border-top: 1px solid var(--color-border); font-size: .85rem; }
+.diagnostics { margin-top: 1.5rem; color: var(--color-text-muted); font-size: .85rem; }
+.diagnostics summary { cursor: pointer; }
+.diagnostics pre { max-height: 24rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 700px) { fieldset { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { .sleep-page { padding-top: 1.5rem; } }
 @media (max-width: 400px) { .times { grid-template-columns: 1fr; } }
