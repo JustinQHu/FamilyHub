@@ -128,11 +128,11 @@ async def get_planner_app(
     if app_id is not None:
         app = query.filter(FamilyApp.id == app_id).first()
         if not app:
-            raise HTTPException(status_code=404, detail="Planner app not found")
+            raise HTTPException(status_code=404, detail="Planner MiniApp not found")
         return app
     apps = query.limit(2).all()
     if not apps:
-        raise HTTPException(status_code=404, detail="Planner app not found")
+        raise HTTPException(status_code=404, detail="Planner MiniApp not found")
     if len(apps) > 1:
-        raise HTTPException(status_code=400, detail="Select a planner app")
+        raise HTTPException(status_code=400, detail="Select a planner MiniApp")
     return apps[0]
