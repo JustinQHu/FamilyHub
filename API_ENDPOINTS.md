@@ -33,11 +33,11 @@ the user's session cookie.
 Audit and notification pages accept limits from 1 to 100. Events are created
 with their corresponding mutation, not backfilled. Notifications are delivered
 to other eligible family members according to their preferences at event time;
-app-linked notifications are hidden if access is revoked. Records omit activity
+MiniApp-linked notifications are hidden if access is revoked. Records omit activity
 descriptions and invitation email addresses.
 
 ### Legacy family-wide planner
-- These endpoints are owner-only in account mode and do not provide per-app isolation.
+- These endpoints are owner-only in account mode and do not provide per-MiniApp isolation.
 - `GET /api/planner` - Get current planner state
 - `PUT /api/planner` - Update planner state (with revision control)
 
@@ -46,7 +46,7 @@ Planner item endpoints accept `app_id` as a query parameter. It must identify
 an accessible Activity Planner in the active Family Space; it may be omitted
 only when exactly one planner is accessible to the caller. Existing item IDs
 cannot be used through another planner instance. Only owners can edit or delete
-items; members with app access can create, complete and reset them.
+items; members with MiniApp access can create, complete and reset them.
 
 - `POST /api/planner/items` - Create item
 - `GET /api/planner/items` - List items (filter: status=pending/completed)
@@ -62,19 +62,21 @@ Statistics and history use the same `app_id` selection and authorization as
 planner items. Deleting an item removes its completion history and counts.
 History accepts limits from 1 to 100; timestamps are UTC.
 
-### Explore Apps and Family Apps
-- `GET /api/app-catalog` - List available app templates (requires a family session)
-- `GET /api/family/apps` - List accessible app instances in the active Family Space
-- `GET /api/family/members` - List members available for app access selection (owner only); IDs are membership IDs
+### Explore MiniApps and Family MiniApps
+The user-facing term is MiniApp; existing endpoint paths and identifiers remain unchanged.
+
+- `GET /api/app-catalog` - List available MiniApp templates (requires a family session)
+- `GET /api/family/apps` - List accessible MiniApp instances in the active Family Space
+- `GET /api/family/members` - List members available for MiniApp access selection (owner only); IDs are membership IDs
 - `POST /api/family/apps` - Add an instance (owner only), for example `{"template":"activity-planner","name":"Meals","accessMode":"selected","memberIds":["membership-id"]}`. Omitted access defaults to `all`.
 - `PUT /api/family/apps/{id}/access` - Change access (owner only), with `{"accessMode":"all","memberIds":[]}` or `{"accessMode":"selected","memberIds":["membership-id"]}`
 
 Owners always have access. `all` includes future members; `selected` grants
-access only to the listed current members. Existing apps migrate to `all`.
+access only to the listed current members. Existing MiniApps migrate to `all`.
 The server checks access on each planner request. Sound Space settings and
 playback are device-local and cannot be remotely erased.
 
-New Family Spaces start empty. A migration adds one instance of each app to
+New Family Spaces start empty. A migration adds one instance of each MiniApp to
 existing spaces and assigns their existing planner items and completion history
 to the default Activity Planner. Existing device-local Sound Space settings
 remain available to the migrated Sound Space on that device. See the deployment

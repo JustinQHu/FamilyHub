@@ -101,7 +101,7 @@ def list_apps(family_info: dict = Depends(get_current_family), db: Session = Dep
 @router.post("/family/apps", status_code=status.HTTP_201_CREATED)
 def add_app(data: AppCreate, auth_data: dict = Depends(require_family_owner), db: Session = Depends(get_db)):
     if data.template not in TEMPLATES:
-        raise HTTPException(status_code=404, detail="App template not found")
+        raise HTTPException(status_code=404, detail="MiniApp template not found")
     memberships = selected_memberships(data, auth_data["family"].id, db)
     app = FamilyApp(family_id=auth_data["family"].id, template=data.template, name=data.name)
     db.add(app)
@@ -120,7 +120,7 @@ def update_access(app_id: str, data: AppAccess, auth_data: dict = Depends(requir
         FamilyApp.family_id == auth_data["family"].id,
     ).with_for_update().first()
     if not app:
-        raise HTTPException(status_code=404, detail="App not found")
+        raise HTTPException(status_code=404, detail="MiniApp not found")
     memberships = selected_memberships(data, auth_data["family"].id, db)
     set_access(app, data, memberships, db)
     record_family_event(db, app.family_id, auth_data["user"].id, "app.access", app.id, app.id, "family")

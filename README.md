@@ -1,6 +1,6 @@
 # FamilyHub
 
-FamilyHub is a platform where families add apps to their Family Space. Its catalog offers **Activity Planner**, **Sound Space**, and **Baby Sound Space**.
+FamilyHub is a platform where families add MiniApps to their Family Space. MiniApps are tools that make everyday life better together. Its catalog offers **Activity Planner**, **Sound Space**, and **Baby Sound Space**.
 
 **Architecture**: A Cloudflare Worker serves the Vue.js SPA and proxies API requests to a FastAPI backend.
 
@@ -13,8 +13,8 @@ It supports **multi-tenant email authentication** with family management and inv
 
 - **Email Registration**: Verify email with a code, set a name and password, then create or join families
 - **Family Isolation**: Each Family Space and each planner instance has isolated data
-- **Explore Apps**: Owners can add multiple named instances of each app template
-- **App Access**: Owners choose all members or selected members for each app instance
+- **Explore MiniApps**: Owners can add multiple named instances of each MiniApp template
+- **MiniApp Access**: Owners choose all members or selected members for each MiniApp instance
 - **Account Management**: Users can manage account, families, and invitations
 - **Settings and Activity**: Family timezone, account preferences, in-app notifications, owner-only audit log, and planner statistics
 - **Sound Space Settings**: Stored locally in browser (not synced)
@@ -40,13 +40,13 @@ It supports **multi-tenant email authentication** with family management and inv
 │   - Authentication (JWT/Cookie)  │
 │   - Account Management           │
 │   - Planner Sync                 │
-│   - App Catalog & Instances      │
+│   - MiniApp Catalog & Instances  │
 └──────────────┬──────────────────┘
                │ SQL
 ┌──────────────▼──────────────────┐
 │   Database (SQLite/PostgreSQL)   │
 │   - Users, Families, Sessions    │
-│   - App Instances & Planner Data │
+│   - MiniApps & Planner Data      │
 └─────────────────────────────────┘
 ```
 
@@ -62,11 +62,13 @@ It supports **multi-tenant email authentication** with family management and inv
 
 ### Landing & Authentication
 
-The public landing page (`/`) introduces FamilyHub (About, Team, Pricing) and links to Log in and Register. The auth pages own all sign-in logic: **Register** (`/register`): email → emailed code → name and password. **Log in** (`/login`): email and password. Success opens App Home (`/app`), where you create a family or open a tool. Signed-out visits to protected pages redirect to `/login`; signed-in visits to `/login` or `/register` redirect to `/app`.
+The public landing page (`/`) introduces FamilyHub (About, MiniApps, Team, Pricing) and links to Log in and Register. The auth pages own all sign-in logic: **Register** (`/register`): email → emailed code → name and password. **Log in** (`/login`): email and password. Success opens Family Space (`/app`), where you create a family or open a MiniApp. Signed-out visits to protected pages redirect to `/login`; signed-in visits to `/login` or `/register` redirect to `/app`.
 
 ### Navigation & Profile Menu
 
-The left nav is a collapsed icon rail that expands over the page on mouse hover or keyboard focus (always expanded as a top bar on narrow screens). It links to Family Space and Explore Apps. Installed apps appear as cards in Family Space, not in the navigation. The profile chip opens family actions, settings, notifications, language and theme controls, and the owner-only audit log.
+The left nav is a collapsed icon rail that expands over the page on mouse hover or keyboard focus (always expanded as a top bar on narrow screens). It links to Family Space and Explore MiniApps. Added MiniApps appear as cards in Family Space, not in the navigation. The profile chip opens family actions, settings, notifications, language and theme controls, and the owner-only audit log.
+
+**Terminology**: FamilyHub is the platform; Activity Planner, Sound Space, and Baby Sound Space are MiniApps. Product names stay unchanged. English uses **MiniApp/MiniApps**, and Chinese uses **迷你应用**. Internal identifiers, storage keys, models, API endpoints, and URLs retain their existing `app`/`apps` naming.
 
 ### Internationalization
 
@@ -75,16 +77,16 @@ The SPA supports English and Chinese (中文). Account language and theme choice
 ### Family Management
 
 - Create families and invite other users by email
-- New Family Spaces start empty. Owners add named app instances and choose whether all members or selected members can open each one. Owners can change access from the app card.
-- Owners always have access. New members automatically receive access to apps shared with all members, but not apps shared with selected members. Existing apps remain shared with all members after migration.
+- New Family Spaces start empty. Owners add named MiniApp instances and choose whether all members or selected members can open each one. Owners can change access from the MiniApp card.
+- Owners always have access. New members automatically receive access to MiniApps shared with all members, but not MiniApps shared with selected members. Existing MiniApps remain shared with all members after migration.
 - Members with access can add, complete, and reset planner activities; only owners can edit or delete them.
 - A family can add multiple instances of a template; each Activity Planner has its own isolated data
 - Switch between families you are a member of
 - Accept/reject family invitations
 - Sound Space settings remain local to your browser (not shared)
-- Owners can update the family name and IANA timezone in Settings. All members can view them and choose whether to receive family/app and planner in-app notifications.
-- The profile menu shows notifications and lets recipients mark them read. Events are scoped to the active family, and notifications for an app are hidden if access is revoked. Notification preferences apply to new events.
-- Owners can review a paginated audit log of membership, app access, planner, appliance, and family-settings changes. Audit records omit activity descriptions and invitation email addresses and start from deployment, not historical events.
+- Owners can update the family name and IANA timezone in Settings. All members can view them and choose whether to receive family/MiniApp and planner in-app notifications.
+- The profile menu shows notifications and lets recipients mark them read. Events are scoped to the active family, and notifications for a MiniApp are hidden if access is revoked. Notification preferences apply to new events.
+- Owners can review a paginated audit log of membership, MiniApp access, planner, appliance, and family-settings changes. Audit records omit activity descriptions and invitation email addresses and start from deployment, not historical events.
 
 ### Application Pages
 
@@ -92,11 +94,11 @@ The SPA supports English and Chinese (中文). Account language and theme choice
 | --- | --- | --- |
 | Landing | `/` | Public intro (About, Team, Pricing) with Log in / Register entry points |
 | Log in / Register | `/login`, `/register` | Authentication pages |
-| App Home | `/app` | Family setup and entry cards for installed apps |
-| Explore Apps | `/store` | Browse templates and, as owner, add named app instances |
-| App instance | `/apps/{id}` | Open an installed app |
+| Family Space | `/app` | Family setup and entry cards for added MiniApps |
+| Explore MiniApps | `/store` | Browse templates and, as owner, add named MiniApp instances |
+| MiniApp instance | `/apps/{id}` | Open an added MiniApp |
 
-Direct visits and refreshes work at each URL. Existing `/planner/` and `/sleep/` links open the corresponding app when the active space has exactly one instance of that type; otherwise they return to App Home.
+Direct visits and refreshes work at each URL. Existing `/planner/` and `/sleep/` links open the corresponding MiniApp when the active space has exactly one instance of that type; otherwise they return to Family Space.
 
 ### Activity Planner
 
@@ -115,21 +117,21 @@ Direct visits and refreshes work at each URL. Existing `/planner/` and `/sleep/`
 2. Select **Start sound** to begin playback, or **Save settings** to keep the choices on this device.
 3. Volume changes made during playback are saved automatically.
 
-Sound can continue when visiting App Home or Explore Apps, or while locking the screen. Opening another app instance, switching families, logging out, or closing the app stops playback. Lock-screen media controls are available on supported devices.
+Sound can continue when visiting Family Space or Explore MiniApps, or while locking the screen. Opening another MiniApp instance, switching families, logging out, or closing FamilyHub stops playback. Lock-screen media controls are available on supported devices.
 
-**Playback diagnostics**: Both sound apps retain the latest 100 observed playback and page-lifecycle events per instance, only in this browser, with no upload or audio capture. Expand **Playback diagnostics** after an unexpected stop to copy the technical log, including local time, timezone, scheduled deadline, audio-context state, and stop reason. Logs survive reloads and can be cleared there. Browser suspension can delay or prevent events, so the log does not prove continuous audible playback. A deadline-reached message reports when the app checked the deadline, not necessarily when sound first went silent.
+**Playback diagnostics**: Both sound MiniApps retain the latest 100 observed playback and page-lifecycle events per instance, only in this browser, with no upload or audio capture. Expand **Playback diagnostics** after an unexpected stop to copy the technical log, including local time, timezone, scheduled deadline, audio-context state, and stop reason. Logs survive reloads and can be cleared there. Browser suspension can delay or prevent events, so the log does not prove continuous audible playback. A deadline-reached message reports when the MiniApp checked the deadline, not necessarily when sound first went silent.
 
-**Browser-local storage**: Settings are stored separately per Sound Space instance in the browser, not shared through the backend or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them. Existing spaces' original Sound Space can read the previous device-local settings. Access is rechecked while the app is open, but revoking access cannot erase previously saved local settings or guarantee that offline playback stops immediately.
+**Browser-local storage**: Settings are stored separately per Sound Space instance in the browser, not shared through the backend or cleared by logging out. Anyone using the same browser profile can access them; clearing browser storage removes them. Existing spaces' original Sound Space can read the previous device-local settings. Access is rechecked while FamilyHub is open, but revoking access cannot erase previously saved local settings or guarantee that offline playback stops immediately.
 
-Sound recordings are bundled with the SPA and loaded when selected. Source and license credits are available in both sound apps.
+Sound recordings are bundled with the SPA and loaded when selected. Source and license credits are available in both sound MiniApps.
 
 ### Baby Sound Space
 
-Owners can add one or more Baby Sound Space instances through Explore Apps, with the same member access controls as other apps. Each instance has independent browser-local settings and uses the same noise and sound recordings, playback controls, and limitations as Sound Space. New instances start with a low app volume and a 30-minute timer; both are adjustable and are not guarantees of a safe sound level or duration.
+Owners can add one or more Baby Sound Space instances through Explore MiniApps, with the same member access controls as other MiniApps. Each instance has independent browser-local settings and uses the same noise and sound recordings, playback controls, and limitations as Sound Space. New instances start with a low MiniApp volume and a 30-minute timer; both are adjustable and are not guarantees of a safe sound level or duration.
 
-Caregivers can record up to 60 seconds of their voice using the microphone, then play it on a loop, replace it, or delete it. Microphone access requires browser permission and a secure context; leaving the page or switching tabs cancels an active recording. The recording is stored in this browser's local storage database per app instance, never uploaded or synced. Anyone using the same browser profile can access it; clearing browser storage deletes it, and revoking app access cannot remotely erase it.
+Caregivers can record up to 60 seconds of their voice using the microphone, then play it on a loop, replace it, or delete it. Microphone access requires browser permission and a secure context; leaving the page or switching tabs cancels an active recording. The recording is stored in this browser's local storage database per MiniApp instance, never uploaded or synced. Anyone using the same browser profile can access it; clearing browser storage deletes it, and revoking MiniApp access cannot remotely erase it.
 
-Keep the device away from the baby, use the lowest practical volume, and limit listening time. The app cannot measure the sound level at the baby's ears or guarantee safe sleep. Consult your pediatrician and the [AAP's guidance on noise and children](https://www.healthychildren.org/English/news/Pages/sounds-the-alarm-on-excessive-noise-and-risks-to-children.aspx).
+Keep the device away from the baby, use the lowest practical volume, and limit listening time. The MiniApp cannot measure the sound level at the baby's ears or guarantee safe sleep. Consult your pediatrician and the [AAP's guidance on noise and children](https://www.healthychildren.org/English/news/Pages/sounds-the-alarm-on-excessive-noise-and-risks-to-children.aspx).
 
 ## 🚀 Local Development
 
@@ -213,7 +215,7 @@ prefix the backend key with `VITE_` or put it in browser code.
    `{"status":"ok"}`. API docs are available at http://localhost:5173/docs.
 2. Select **Register**, enter an email address, and find the six-digit code in
    the backend terminal. Enter the code, then set a name and password.
-3. Create a Family Space. It starts empty: open **Explore Apps**, add an Activity
+3. Create a Family Space. It starts empty: open **Explore MiniApps**, add an Activity
    Planner or Sound Space, and open its card in Family Space. Add another named
    instance if desired.
 
@@ -360,7 +362,7 @@ The FastAPI backend includes these SQLAlchemy ORM models:
 | `Family` | Family groups |
 | `FamilyMembership` | User-to-family roles (owner/member) |
 | `FamilyInvitation` | Pending family invitations |
-| `FamilyApp` | Named app instance belonging to a Family Space |
+| `FamilyApp` | Named MiniApp instance belonging to a Family Space |
 | `FamilyPlanner` | Shared planner state per family |
 | `PlannerItem`, `PlannerItemCompletion` | Planner items and completion history |
 | `Appliance`, `FamilyAppliance` | Appliance catalog and per-family settings |
@@ -411,7 +413,7 @@ before changing a production schema.
 - Accounts and families (create, invite, join), planner sync with revision control, appliances
 - Planner items CRUD with completion history (Phase 3 Sprint 1)
 - Family and user settings, in-app notifications, owner audit log, and per-planner statistics and activity history
-- Explore Apps and owner-managed, family-scoped app instances
+- Explore MiniApps and owner-managed, family-scoped MiniApp instances
 - Vue SPA integrated with the API (Pinia stores, login/register UI)
 - Cloudflare Worker Functions proxy (`/api` → FastAPI) and Vite dev proxy
 
