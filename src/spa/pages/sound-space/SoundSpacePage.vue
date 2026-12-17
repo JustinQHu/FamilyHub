@@ -1,11 +1,12 @@
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import VoiceRecording from './VoiceRecording.vue'
 import {
   attachAudioStream, createBundledRecordingStream, createNoiseStream, createRecordedStream, recordingSounds, normalizeSoundSettings, sessionEndTime, volumeToGain
 } from '@/services/sleepAudio.js'
 import { loadVoiceRecording } from '@/services/voiceRecording.js'
 import { appendPlaybackEvent, loadPlaybackEvents } from '@/services/sleepPlaybackLog.js'
+import { playbackDiagnostics } from '@/services/playbackDiagnosticsPreference.js'
 import { t } from '@/services/i18n.js'
 
 const props = defineProps({
@@ -21,6 +22,7 @@ const diagnosticsKey = `${storageKey}-playback-log`
 const playbackEvents = ref([])
 const diagnosticsError = ref('')
 const diagnosticsText = computed(() => JSON.stringify(playbackEvents.value, null, 2))
+const diagnosticsEnabled = playbackDiagnostics.enabled
 const settings = reactive({
   bedtime: '22:00', wakeTime: '07:00', noise: 'pink', volume: props.baby ? 5 : 15,
   stopMode: props.baby ? 'duration' : 'continuous', durationMinutes: 30
@@ -48,6 +50,7 @@ let loadController
 const mediaActions = new Set()
 
 function logPlayback(event, details = {}) {
+  if (!diagnosticsEnabled.value) return
   playbackEvents.value = appendPlaybackEvent(playbackEvents.value, event, {
     scheduledEnd: stopAt?.toISOString() ?? null,
     scheduledEndLocal: stopAt?.toString() ?? null,
@@ -168,7 +171,8 @@ function checkStopTime() {
   if (!audio || !stopAt) return
   const remaining = stopAt.getTime() - Date.now()
   if (remaining <= 0) {
-    stopSound(settings.stopMode === 'at-time' ? t('sleep.stoppedAtTime') : t('sleep.stoppedEnd'), 'deadline-reached')
+    const message = settings.stopMode === 'at-time' ? 'sleep.stoppedAtTime' : 'sleep.stoppedEnd'
+    stopSound(t(diagnosticsEnabled.value ? `${message}Diagnostics` : message), 'deadline-reached')
   } else {
     clearTimeout(timer)
     timer = setTimeout(checkStopTime, Math.min(remaining, 60_000))
@@ -350,13 +354,23 @@ function selectVoice() {
 }
 
 onMounted(() => {
-  try {
-    playbackEvents.value = loadPlaybackEvents(localStorage, diagnosticsKey)
-  } catch (cause) {
-    diagnosticsError.value = t('sleep.diagnosticsError')
-    console.warn('Could not load playback diagnostics.', cause)
-  }
-  logPlayback('page-mounted')
+  let diagnosticsInitialized = false
+  watch(diagnosticsEnabled, enabled => {
+    const event = diagnosticsInitialized ? 'diagnostics-enabled' : 'page-mounted'
+    diagnosticsInitialized = true
+    if (!enabled) {
+      playbackEvents.value = []
+      diagnosticsError.value = ''
+      return
+    }
+    try {
+      playbackEvents.value = loadPlaybackEvents(localStorage, diagnosticsKey)
+    } catch (cause) {
+      diagnosticsError.value = t('sleep.diagnosticsError')
+      console.warn('Could not load playback diagnostics.', cause)
+    }
+    logPlayback(event)
+  }, { immediate: true, flush: 'sync' })
   try {
     const saved = localStorage.getItem(storageKey)
       ?? (props.legacySettings ? localStorage.getItem(oldStorageKey) : null)
@@ -468,13 +482,13 @@ onUnmounted(() => {
         <p v-if="status" class="status" role="status" aria-live="polite">{{ status }}</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
       </form>
-      <details class="diagnostics">
+      <details v-if="diagnosticsEnabled" class="diagnostics">
         <summary>{{ t('sleep.diagnostics') }}</summary>
         <p>{{ t('sleep.diagnosticsHelp') }}</p>
         <button type="button" class="secondary" @click="clearDiagnostics">{{ t('sleep.diagnosticsClear') }}</button>
         <pre>{{ diagnosticsText }}</pre>
       </details>
-      <p v-if="diagnosticsError" class="error" role="alert">{{ diagnosticsError }}</p>
+      <p v-if="diagnosticsEnabled && diagnosticsError" class="error" role="alert">{{ diagnosticsError }}</p>
       <p class="note">{{ t('sleep.note') }}</p>
     </div>
   </main>

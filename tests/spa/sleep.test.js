@@ -7,6 +7,65 @@ import {
 import { encodeVoiceWav } from '../../src/spa/services/voiceRecording.js'
 import { appendPlaybackEvent, loadPlaybackEvents } from '../../src/spa/services/sleepPlaybackLog.js'
 
+test('playback diagnostics opt-in is browser-local, defaults off, and follows storage changes', async () => {
+  const saved = new Map()
+  const storage = {
+    getItem: key => saved.get(key) ?? null,
+    setItem: (key, value) => saved.set(key, value)
+  }
+  const events = new EventTarget()
+  globalThis.window = Object.assign(new EventTarget(), { localStorage: storage })
+  let createPlaybackDiagnosticsPreference, playbackDiagnosticsKey
+  try {
+    ;({ createPlaybackDiagnosticsPreference, playbackDiagnosticsKey } = await import('../../src/spa/services/playbackDiagnosticsPreference.js'))
+  } finally {
+    delete globalThis.window
+  }
+  const preference = createPlaybackDiagnosticsPreference(() => storage, events)
+  assert.equal(preference.enabled.value, false)
+  preference.setEnabled(true)
+  assert.equal(saved.get(playbackDiagnosticsKey), 'true')
+  assert.equal(preference.enabled.value, true)
+  assert.equal(createPlaybackDiagnosticsPreference(() => storage, new EventTarget()).enabled.value, true)
+
+  saved.set(playbackDiagnosticsKey, 'false')
+  events.dispatchEvent(Object.assign(new Event('storage'), { key: 'unrelated' }))
+  assert.equal(preference.enabled.value, true)
+  events.dispatchEvent(Object.assign(new Event('storage'), { key: playbackDiagnosticsKey }))
+  assert.equal(preference.enabled.value, false)
+  saved.set(playbackDiagnosticsKey, 'true')
+  events.dispatchEvent(Object.assign(new Event('storage'), { key: null }))
+  assert.equal(preference.enabled.value, true)
+  preference.setEnabled(false)
+  assert.equal(saved.get(playbackDiagnosticsKey), 'false')
+})
+
+test('playback diagnostics opt-in reports storage failures and stays off', async () => {
+  const storage = {
+    getItem: () => { throw new Error('Storage unavailable') },
+    setItem: () => { throw new Error('Storage unavailable') }
+  }
+  globalThis.window = Object.assign(new EventTarget(), { localStorage: { getItem: () => null } })
+  let createPlaybackDiagnosticsPreference
+  try {
+    ;({ createPlaybackDiagnosticsPreference } = await import('../../src/spa/services/playbackDiagnosticsPreference.js'))
+  } finally {
+    delete globalThis.window
+  }
+  const oldWarn = console.warn
+  console.warn = () => {}
+  try {
+    const preference = createPlaybackDiagnosticsPreference(() => storage, new EventTarget())
+    assert.equal(preference.enabled.value, false)
+    assert.equal(preference.storageError.value, true)
+    preference.setEnabled(true)
+    assert.equal(preference.enabled.value, false)
+    assert.equal(preference.storageError.value, true)
+  } finally {
+    console.warn = oldWarn
+  }
+})
+
 test('playback diagnostics preserve an interruption before a later deadline check across reloads', () => {
   const saved = new Map()
   const storage = { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) }
