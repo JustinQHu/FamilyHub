@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { t, locale } from '@/services/i18n.js'
 import { formatErrorMessage } from '@/services/api.js'
 import { getPreferences, savePreferences, getFamilySettings, saveFamilySettings, getAudit, getNotifications, readNotification } from '@/services/settings.js'
+import { playbackDiagnostics } from '@/services/playbackDiagnosticsPreference.js'
 
 const props = defineProps({ account: { type: Object, required: true }, section: { type: String, required: true } })
 const emit = defineEmits(['close', 'family-updated', 'notifications-changed'])
@@ -13,6 +14,12 @@ const offset = ref(0)
 const error = ref('')
 const message = ref('')
 const busy = ref(false)
+const { enabled: diagnosticsEnabled, storageError: diagnosticsPreferenceError, setEnabled: setDiagnosticsEnabled } = playbackDiagnostics
+
+function updateDiagnostics(event) {
+  setDiagnosticsEnabled(event.target.checked)
+  event.target.checked = diagnosticsEnabled.value
+}
 
 async function load() {
   busy.value = true
@@ -98,7 +105,8 @@ onMounted(load)
         <h2 id="settings-title">{{ t(`settings.${section}`) }}</h2>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="message" role="status">{{ message }}</p>
-        <template v-if="section === 'settings' && preferences">
+        <template v-if="section === 'settings'">
+          <template v-if="preferences">
           <form v-if="family" @submit.prevent="saveFamily">
             <label>{{ t('settings.familyName') }}
               <input v-model="family.name" maxlength="255" required :disabled="account.activeFamily.role !== 'owner'">
@@ -114,6 +122,13 @@ onMounted(load)
             <label class="check"><input v-model="preferences.plannerNotifications" type="checkbox"> {{ t('settings.plannerNotifications') }}</label>
             <button type="submit" :disabled="busy">{{ t('settings.saveNotifications') }}</button>
           </form>
+          </template>
+          <section aria-labelledby="diagnostics-settings-title">
+            <h3 id="diagnostics-settings-title">{{ t('settings.diagnostics') }}</h3>
+            <label class="check"><input type="checkbox" :checked="diagnosticsEnabled" @change="updateDiagnostics"> {{ t('settings.enablePlaybackDiagnostics') }}</label>
+            <p>{{ t('settings.playbackDiagnosticsHelp') }}</p>
+            <p v-if="diagnosticsPreferenceError" class="error" role="alert">{{ t('settings.playbackDiagnosticsError') }}</p>
+          </section>
         </template>
         <template v-else-if="section !== 'settings'">
           <p v-if="!busy && !events.length">{{ t('settings.empty') }}</p>
