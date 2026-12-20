@@ -202,8 +202,7 @@ class TestPlannerHistory:
                             cookies=owner)
         assert len(result.json()) == 2  # 5 - 3 = 2
 
-    def test_history_ordered_by_completed_at_descending(self, client, family_and_user):
-        import time
+    def test_history_ordered_by_completed_at_descending(self, client, family_and_user, db_session):
         owner = family_and_user["owner"]
         app = client.post("/api/family/apps", json={"template": "activity-planner", "name": "Test"}, cookies=owner).json()
         app_id = app["id"]
@@ -211,11 +210,20 @@ class TestPlannerHistory:
         item = client.post(f"/api/planner/items?app_id={app_id}", cookies=owner,
                            json={"description": "Task"}).json()
 
-        # Create completions with small delays
-        for i in range(3):
+        for _ in range(3):
             client.post(f"/api/planner/items/{item['id']}/complete?app_id={app_id}",
                         cookies=owner)
-            time.sleep(0.01)  # Small delay to ensure different timestamps
+
+        base = datetime(2026, 1, 1, 12, 0, 0)
+        completions = (
+            db_session.query(PlannerItemCompletion)
+            .filter_by(item_id=item["id"])
+            .order_by(PlannerItemCompletion.id)
+            .all()
+        )
+        for index, completion in enumerate(completions):
+            completion.completed_at = base + timedelta(seconds=index)
+        db_session.commit()
 
         result = client.get(f"/api/planner/history?app_id={app_id}", cookies=owner)
         history = result.json()

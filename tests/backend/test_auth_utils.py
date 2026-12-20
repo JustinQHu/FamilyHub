@@ -86,5 +86,5 @@ class TestAccessToken:
         from app.utils.auth import jwt, settings
 
         token = create_access_token({"sub": "user123"}, expires_delta=timedelta(milliseconds=-1))
-        with pytest.raises(Exception):  # Expired token raises
+        with pytest.raises(jwt.exceptions.ExpiredSignatureError):
             jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])

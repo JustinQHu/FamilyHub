@@ -198,7 +198,7 @@ class TestListNotifications:
 
         result = client.get("/api/family/notifications/unread-count", cookies=family_and_user["member"])
         assert result.status_code == 200
-        assert result.json()["count"] >= 1
+        assert result.json() == {"count": 1}
 
     def test_mark_notification_read(self, client, family_and_user, db_session):
         from app.models import FamilyAuditLog, Notification
@@ -225,6 +225,8 @@ class TestListNotifications:
         data = result.json()
         assert data["read"] is True
         assert data["id"] == notif_id
+        db_session.refresh(notif)
+        assert notif.read_at is not None
 
     def test_mark_nonexistent_notification_returns_404(self, client, family_and_user):
         result = client.post("/api/family/notifications/nonexistent/read", cookies=family_and_user["member"])
@@ -249,9 +251,12 @@ class TestListNotifications:
         )
         db_session.add(notif)
         db_session.commit()
+        original_read_at = notif.read_at
 
         result = client.post(f"/api/family/notifications/{notif.id}/read", cookies=family_and_user["member"])
         assert result.status_code == 200
+        db_session.refresh(notif)
+        assert notif.read_at == original_read_at
 
     def test_notifications_include_read_status(self, client, family_and_user, db_session):
         from app.models import FamilyAuditLog, Notification

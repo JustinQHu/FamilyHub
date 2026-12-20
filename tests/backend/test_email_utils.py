@@ -126,9 +126,10 @@ class TestEmailCodeMatches:
     def test_rejects_wrong_code(self, db_session, user):
         from app.utils.auth import create_email_code, get_active_email_code, email_code_matches
 
-        create_email_code(user.email, db_session)
+        code = create_email_code(user.email, db_session)
         record = get_active_email_code(user.email, db_session)
-        assert not email_code_matches(record, user.email, "000000")
+        wrong = "000000" if code != "000000" else "111111"
+        assert not email_code_matches(record, user.email, wrong)
 
 
 class TestEmailVerificationToken:
