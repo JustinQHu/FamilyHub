@@ -4,6 +4,7 @@ from datetime import datetime
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.models import User, FamilySession, FamilyMembership, FamilyApp, FamilyAppAccess
 
@@ -101,6 +102,23 @@ async def require_family_owner(
         "family": membership.family,
         "membership": membership
     }
+
+
+async def require_platform_admin(
+    user: User = Depends(get_current_user),
+) -> User:
+    """Ensure the authenticated user is on the ADMIN_EMAILS allowlist.
+
+    Platform-admin access is deliberately separate from family ownership:
+    family owners only ever see their own family, while admin metrics
+    aggregate across all families. Fail-closed when the allowlist is empty.
+    """
+    if not user.email or user.email.strip().lower() not in settings.get_admin_emails():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Platform admin access required"
+        )
+    return user
 
 
 def accessible_apps(query, membership: FamilyMembership, db: Session):

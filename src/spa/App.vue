@@ -6,6 +6,7 @@ import LandingPage from './pages/landing/LandingPage.vue'
 import AuthPage from './pages/auth/AuthPage.vue'
 import FamilySpacePage from './pages/family-space/FamilySpacePage.vue'
 import ExploreAppsPage from './pages/explore-apps/ExploreAppsPage.vue'
+import AdminMetricsPage from './pages/admin/AdminMetricsPage.vue'
 import ProfileMenu from './components/shell/profile/ProfileMenu.vue'
 import ToastNotifications from './components/shell/ToastNotifications.vue'
 import { accountAction, getAccount } from './services/account.js'
@@ -36,6 +37,7 @@ let checkingAccess = false
 
 
 function pageForPath(path) {
+  if (path === '/admin' || path === '/admin/') return 'admin'
   if (path === '/store' || path === '/store/') return 'store'
   if (path.startsWith('/apps/')) {
     const app = apps.value.find(item => item.id === path.slice(6).replace(/\/$/, ''))
@@ -55,7 +57,7 @@ function updatePage() {
   let page = pageForPath(window.location.pathname)
   let target = null
   if (mode.value === 'accounts') {
-    if (!account.value && ['app', 'planner', 'sleep', 'store', 'missing-app'].includes(page)) target = '/login'
+    if (!account.value && ['app', 'planner', 'sleep', 'store', 'missing-app', 'admin'].includes(page)) target = '/login'
     else if (account.value && ['login', 'register'].includes(page)) target = '/app'
     else if (account.value && (!hasFamily.value || page === 'missing-app') && ['planner', 'sleep', 'store', 'missing-app'].includes(page)) target = '/app'
     else if (hasFamily.value && ['/planner', '/planner/', '/sleep', '/sleep/'].includes(window.location.pathname)) {
@@ -181,6 +183,7 @@ onUnmounted(() => {
   <p v-else-if="mode === 'error'" class="startup" role="alert">{{ accountError }}</p>
   <LandingPage v-else-if="currentPage === 'landing'" :account="account" />
   <AuthPage v-else-if="currentPage === 'login' || currentPage === 'register'" :key="currentPage" :mode="currentPage" />
+  <AdminMetricsPage v-else-if="currentPage === 'admin'" />
   <div v-else-if="currentPage === 'app' && !hasFamily" class="solo">
     <ProfileMenu class="top-profile" :account="account" :busy="busy" :unsynced="status === 'error'" @logout="logout" @family-updated="updateFamilySettings" />
     <p v-if="accessNotice" class="access-notice" role="alert">{{ accessNotice }}</p>
@@ -203,6 +206,11 @@ onUnmounted(() => {
           @click="navigate($event, '/store')">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 10v10h16V10M3 10l2-6h14l2 6M3 10c0 2 3 3 4.5 0 1.5 3 3 3 4.5 0 1.5 3 3 3 4.5 0 1.5 3 4.5 2 4.5 0M9 20v-6h6v6"/></svg>
           <span class="label">{{ t('nav.store') }}</span>
+        </a>
+        <a v-if="mode === 'accounts'" href="/admin" :aria-current="currentPage === 'admin' ? 'page' : undefined"
+          @click="navigate($event, '/admin')">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10m8 10V4m8 16v-7"/></svg>
+          <span class="label">{{ t('nav.admin') }}</span>
         </a>
         <a v-if="mode !== 'accounts'" href="/planner/" :aria-current="currentPage === 'planner' ? 'page' : undefined"
           @click="navigate($event, '/planner/')">
