@@ -5,9 +5,11 @@ import pytest
 
 from app.config import settings
 from app.models import (
+    Appliance,
     EmailCode,
     Family,
     FamilyApp,
+    FamilyAppliance,
     FamilyAuditLog,
     FamilyMembership,
     FamilySession,
@@ -35,8 +37,16 @@ def seeded(db_session):
         category="food", status="completed", completion_count=2,
         created_by_id="member", last_completed_at=now, last_completed_by_id="member",
     )
-    db_session.add_all([admin, member, family, app, item])
+    appliance_on = Appliance(id="appliance1", name="Lamp", description="Desk lamp",
+                             icon="💡", category="light")
+    appliance_off = Appliance(id="appliance2", name="Fan", description="Ceiling fan",
+                              icon="🌀", category="climate")
+    db_session.add_all([admin, member, family, app, item, appliance_on, appliance_off])
     db_session.flush()
+    db_session.add_all([
+        FamilyAppliance(family_id="fam1", appliance_id="appliance1", enabled=True),
+        FamilyAppliance(family_id="fam1", appliance_id="appliance2", enabled=False),
+    ])
     db_session.add_all([
         FamilyMembership(family_id="fam1", user_id="admin", role="owner"),
         FamilyMembership(family_id="fam1", user_id="member", role="member"),
@@ -77,6 +87,16 @@ class TestAccessControl:
     def test_non_admin_is_403(self, client, admin_allowlist, seeded):
         assert client.get("/api/admin/metrics/overview", cookies=seeded["member"]).status_code == 403
 
+    @pytest.mark.parametrize("path", [
+        "/api/admin/metrics/users",
+        "/api/admin/metrics/families",
+        "/api/admin/metrics/planner",
+        "/api/admin/metrics/activity",
+        "/api/admin/metrics/health",
+    ])
+    def test_non_admin_is_403_on_all_endpoints(self, client, admin_allowlist, seeded, path):
+        assert client.get(path, cookies=seeded["member"]).status_code == 403
+
     def test_empty_allowlist_is_fail_closed(self, client, monkeypatch, seeded):
         monkeypatch.setattr(settings, "ADMIN_EMAILS", [])
         assert client.get("/api/admin/metrics/overview", cookies=seeded["admin"]).status_code == 403
@@ -102,10 +122,26 @@ class TestOverview:
         assert data["pendingEmailCodes"] == 1  # used + expired excluded
         assert data["totalEmailCodes"] == 3
         assert data["totalFamilyApps"] == 1
+        assert data["enabledAppliances"] == 1  # disabled appliance excluded
 
     def test_invalid_days_rejected(self, client, admin_allowlist, seeded):
         assert client.get("/api/admin/metrics/overview?days=0", cookies=seeded["admin"]).status_code == 422
         assert client.get("/api/admin/metrics/overview?days=366", cookies=seeded["admin"]).status_code == 422
+
+    def test_active_counts_distinct_actors(self, client, admin_allowlist, seeded, db_session):
+        # A second distinct actor in-window (plus a duplicate member event)
+        # must count once per actor, not once per audit-log row.
+        now = datetime.utcnow()
+        db_session.add_all([
+            FamilyAuditLog(family_id="fam1", actor_id="admin", app_id="app1",
+                           action="planner.created", resource_id="item1", created_at=now),
+            FamilyAuditLog(family_id="fam1", actor_id="member", app_id="app1",
+                           action="planner.created", resource_id="item1", created_at=now),
+        ])
+        db_session.commit()
+        data = client.get("/api/admin/metrics/overview?days=30", cookies=seeded["admin"]).json()
+        assert data["activeUsers"] == 2
+        assert data["activeFamilies"] == 1
 
 
 class TestUsers:
@@ -147,10 +183,18 @@ class TestPlanner:
             {"date": datetime.utcnow().date().isoformat(), "completions": 1}
         ]
         assert data["topItems"][0]["itemId"] == "item1"
-        assert data["topItems"][0]["completionCount"] == 2
+        # Window-consistent: only 1 of the item's 2 all-time completions is in-window.
+        assert data["topItems"][0]["completionCount"] == 1
         assert data["completionsByMember"] == [
             {"userId": "member", "email": "member@example.com", "name": "Member", "completions": 1}
         ]
+
+
+    def test_planner_days_bounds(self, client, admin_allowlist, seeded):
+        assert client.get("/api/admin/metrics/planner?days=0", cookies=seeded["admin"]).status_code == 422
+        assert client.get("/api/admin/metrics/planner?days=366", cookies=seeded["admin"]).status_code == 422
+        assert client.get("/api/admin/metrics/planner?days=1", cookies=seeded["admin"]).status_code == 200
+        assert client.get("/api/admin/metrics/planner?days=365", cookies=seeded["admin"]).status_code == 200
 
 
 class TestActivity:

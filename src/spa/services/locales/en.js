@@ -31,6 +31,7 @@ export default {
   'nav.syncAttention': 'Planner sync needs attention: {message}',
 
   'admin.title': 'Admin Metrics',
+  'admin.back': 'Back to home',
   'admin.window': 'Last (days)',
   'admin.refresh': 'Refresh',
   'admin.loading': 'Loading metrics…',

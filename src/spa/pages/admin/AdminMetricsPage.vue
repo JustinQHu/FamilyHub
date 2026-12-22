@@ -27,27 +27,31 @@ function formatDate(value) {
 
 async function load() {
   loading.value = true
-  forbidden.value = false
-  error.value = ''
-  try {
-    const [overviewData, plannerData, userData, familyData, activityData] = await Promise.all([
+  // Settle each section independently: a failed request keeps the
+  // previously loaded section instead of discarding all five.
+  const [overviewResult, plannerResult, userResult, familyResult, activityResult] =
+    await Promise.allSettled([
       getAdminOverview(days.value),
       getAdminPlanner(days.value),
       getAdminUsers({ limit: 10 }),
       getAdminFamilies({ limit: 10 }),
       getAdminActivity({ limit: 10 })
     ])
-    overview.value = overviewData
-    planner.value = plannerData
-    users.value = userData.users
-    families.value = familyData.families
-    activity.value = activityData.entries
-  } catch (problem) {
-    if (problem?.status === 403) forbidden.value = true
-    else error.value = formatErrorMessage(problem)
-  } finally {
-    loading.value = false
+  if (overviewResult.status === 'fulfilled') {
+    overview.value = overviewResult.value
+    forbidden.value = false
+    error.value = ''
+  } else if (overviewResult.reason?.status === 403) {
+    forbidden.value = true
+    error.value = ''
+  } else {
+    error.value = formatErrorMessage(overviewResult.reason)
   }
+  if (plannerResult.status === 'fulfilled') planner.value = plannerResult.value
+  if (userResult.status === 'fulfilled') users.value = userResult.value.users
+  if (familyResult.status === 'fulfilled') families.value = familyResult.value.families
+  if (activityResult.status === 'fulfilled') activity.value = activityResult.value.entries
+  loading.value = false
 }
 
 onMounted(load)
@@ -55,6 +59,7 @@ onMounted(load)
 
 <template>
   <main class="admin-metrics">
+    <p class="back"><a href="/app">← {{ t('admin.back') }}</a></p>
     <header>
       <h1>{{ t('admin.title') }}</h1>
       <div class="controls">
@@ -142,6 +147,8 @@ onMounted(load)
 
 <style scoped>
 .admin-metrics { max-width: 72rem; margin: 0 auto; padding: 1.5rem; }
+.back { margin: 0 0 1rem; }
+.back a { color: inherit; }
 header { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; }
 .controls { display: flex; gap: 0.75rem; align-items: center; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; margin: 1.25rem 0; }
