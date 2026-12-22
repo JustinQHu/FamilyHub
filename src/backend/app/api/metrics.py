@@ -1,0 +1,479 @@
+"""Platform-admin metrics API.
+
+Every endpoint requires a valid session whose user is on the
+``ADMIN_EMAILS`` allowlist (see ``require_platform_admin``). Family
+ownership is intentionally *not* sufficient: these endpoints aggregate
+across all families, so they are gated by platform-admin status only.
+
+All endpoints are synchronous (matching ``planner_stats.py``) and use
+ORM queries only — no raw SQL strings and no ``func.date()``, so the
+same code works on SQLite and PostgreSQL. Date bucketing is done in
+Python from ``created_at``/``completed_at`` values.
+"""
+
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
+from sqlalchemy import func, text
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.depends import require_platform_admin
+from app.models import (
+    EmailCode,
+    Family,
+    FamilyApp,
+    FamilyAppliance,
+    FamilyAuditLog,
+    FamilyMembership,
+    FamilySession,
+    PlannerItem,
+    PlannerItemCompletion,
+    User,
+)
+
+router = APIRouter(prefix="/admin/metrics", tags=["admin-metrics"])
+
+MAX_LIMIT = 100
+MAX_DAYS = 365
+
+
+def _now() -> datetime:
+    """Naive UTC now, matching the ``datetime.utcnow()`` columns in the models."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _iso(value: Optional[datetime]) -> Optional[str]:
+    return value.isoformat() + "Z" if value else None
+
+
+def _window(days: int) -> tuple[datetime, datetime]:
+    now = _now()
+    return now - timedelta(days=days), now
+
+
+# ---------------------------------------------------------------------------
+# Response schemas (camelCase, matching the rest of the API)
+# ---------------------------------------------------------------------------
+
+
+class OverviewResponse(BaseModel):
+    windowDays: int
+    generatedAt: str
+    totalUsers: int
+    newUsers: int
+    activeUsers: int
+    totalFamilies: int
+    newFamilies: int
+    activeFamilies: int
+    totalMemberships: int
+    totalPlannerItems: int
+    plannerCompletions: int
+    activeSessions: int
+    totalSessions: int
+    pendingEmailCodes: int
+    totalEmailCodes: int
+    totalFamilyApps: int
+    enabledAppliances: int
+
+
+class UserMetric(BaseModel):
+    id: str
+    email: str
+    name: Optional[str]
+    createdAt: str
+    familyCount: int
+    membershipCount: int
+    lastActiveAt: Optional[str]
+
+
+class UserListResponse(BaseModel):
+    users: list[UserMetric]
+    total: int
+    limit: int
+    offset: int
+
+
+class FamilyMetric(BaseModel):
+    id: str
+    name: str
+    createdAt: str
+    memberCount: int
+    plannerItemCount: int
+    completionCount: int
+    lastActivityAt: Optional[str]
+
+
+class FamilyListResponse(BaseModel):
+    families: list[FamilyMetric]
+    total: int
+    limit: int
+    offset: int
+
+
+class PlannerDayCount(BaseModel):
+    date: str
+    completions: int
+
+
+class TopItem(BaseModel):
+    itemId: str
+    description: str
+    category: Optional[str]
+    completionCount: int
+
+
+class MemberCompletion(BaseModel):
+    userId: str
+    email: str
+    name: Optional[str]
+    completions: int
+
+
+class PlannerMetricsResponse(BaseModel):
+    windowDays: int
+    totalItems: int
+    completedItems: int
+    totalCompletions: int
+    completionsInWindow: int
+    completionsByDay: list[PlannerDayCount]
+    topItems: list[TopItem]
+    completionsByMember: list[MemberCompletion]
+
+
+class ActivityEntry(BaseModel):
+    id: str
+    familyId: str
+    familyName: Optional[str]
+    actorId: str
+    actorEmail: Optional[str]
+    actorName: Optional[str]
+    appId: Optional[str]
+    action: str
+    resourceId: Optional[str]
+    createdAt: str
+
+
+class ActivityListResponse(BaseModel):
+    entries: list[ActivityEntry]
+    total: int
+    limit: int
+    offset: int
+
+
+class HealthResponse(BaseModel):
+    status: str
+    database: str
+    checkedAt: str
+    tableCounts: dict[str, int]
+
+
+# ---------------------------------------------------------------------------
+# Endpoints
+# ---------------------------------------------------------------------------
+
+
+@router.get("/overview", response_model=OverviewResponse)
+def get_overview(
+    days: int = Query(default=30, ge=1, le=MAX_DAYS),
+    _admin: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Platform totals plus activity in the last ``days`` days.
+
+    "Active" means real activity: distinct audit-log actors / families
+    with an event in the window — not rows merely created recently.
+    """
+    start, now = _window(days)
+
+    active_user_ids = (
+        db.query(FamilyAuditLog.actor_id)
+        .filter(FamilyAuditLog.created_at >= start)
+        .distinct()
+        .count()
+    )
+    active_family_ids = (
+        db.query(FamilyAuditLog.family_id)
+        .filter(FamilyAuditLog.created_at >= start)
+        .distinct()
+        .count()
+    )
+
+    return OverviewResponse(
+        windowDays=days,
+        generatedAt=_iso(now),
+        totalUsers=db.query(func.count(User.id)).scalar(),
+        newUsers=db.query(func.count(User.id)).filter(User.created_at >= start).scalar(),
+        activeUsers=active_user_ids,
+        totalFamilies=db.query(func.count(Family.id)).scalar(),
+        newFamilies=db.query(func.count(Family.id)).filter(Family.created_at >= start).scalar(),
+        activeFamilies=active_family_ids,
+        totalMemberships=db.query(func.count(FamilyMembership.id)).scalar(),
+        totalPlannerItems=db.query(func.count(PlannerItem.id)).scalar(),
+        plannerCompletions=db.query(func.count(PlannerItemCompletion.id))
+        .filter(PlannerItemCompletion.completed_at >= start)
+        .scalar(),
+        activeSessions=db.query(func.count(FamilySession.token_hash))
+        .filter(FamilySession.is_revoked == False, FamilySession.expires_at > now)  # noqa: E712
+        .scalar(),
+        totalSessions=db.query(func.count(FamilySession.token_hash)).scalar(),
+        pendingEmailCodes=db.query(func.count(EmailCode.id))
+        .filter(EmailCode.is_used == False, EmailCode.expires_at > now)  # noqa: E712
+        .scalar(),
+        totalEmailCodes=db.query(func.count(EmailCode.id)).scalar(),
+        totalFamilyApps=db.query(func.count(FamilyApp.id)).scalar(),
+        enabledAppliances=db.query(func.count(FamilyAppliance.id))
+        .filter(FamilyAppliance.enabled == True)  # noqa: E712
+        .scalar(),
+    )
+
+
+@router.get("/users", response_model=UserListResponse)
+def list_user_metrics(
+    limit: int = Query(default=50, ge=1, le=MAX_LIMIT),
+    offset: int = Query(default=0, ge=0),
+    _admin: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Paginated users, newest first, with family counts and last activity."""
+    total = db.query(func.count(User.id)).scalar()
+    users = (
+        db.query(User)
+        .order_by(User.created_at.desc(), User.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+
+    # One aggregate query for last activity per actor, instead of N+1.
+    last_active = dict(
+        db.query(FamilyAuditLog.actor_id, func.max(FamilyAuditLog.created_at))
+        .group_by(FamilyAuditLog.actor_id)
+        .all()
+    )
+    family_counts = dict(
+        db.query(FamilyMembership.user_id, func.count(FamilyMembership.id))
+        .group_by(FamilyMembership.user_id)
+        .all()
+    )
+
+    return UserListResponse(
+        users=[
+            UserMetric(
+                id=user.id,
+                email=user.email,
+                name=user.name,
+                createdAt=_iso(user.created_at),
+                familyCount=family_counts.get(user.id, 0),
+                membershipCount=family_counts.get(user.id, 0),
+                lastActiveAt=_iso(last_active.get(user.id)),
+            )
+            for user in users
+        ],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/families", response_model=FamilyListResponse)
+def list_family_metrics(
+    limit: int = Query(default=50, ge=1, le=MAX_LIMIT),
+    offset: int = Query(default=0, ge=0),
+    _admin: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Paginated families, newest first, with member/planner activity."""
+    total = db.query(func.count(Family.id)).scalar()
+    families = (
+        db.query(Family)
+        .order_by(Family.created_at.desc(), Family.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+
+    member_counts = dict(
+        db.query(FamilyMembership.family_id, func.count(FamilyMembership.id))
+        .group_by(FamilyMembership.family_id)
+        .all()
+    )
+    item_counts = dict(
+        db.query(PlannerItem.family_id, func.count(PlannerItem.id))
+        .group_by(PlannerItem.family_id)
+        .all()
+    )
+    # Completions are recorded per item, so join through PlannerItem.
+    completion_counts = dict(
+        db.query(PlannerItem.family_id, func.count(PlannerItemCompletion.id))
+        .join(PlannerItemCompletion, PlannerItemCompletion.item_id == PlannerItem.id)
+        .group_by(PlannerItem.family_id)
+        .all()
+    )
+    last_activity = dict(
+        db.query(FamilyAuditLog.family_id, func.max(FamilyAuditLog.created_at))
+        .group_by(FamilyAuditLog.family_id)
+        .all()
+    )
+
+    return FamilyListResponse(
+        families=[
+            FamilyMetric(
+                id=family.id,
+                name=family.name,
+                createdAt=_iso(family.created_at),
+                memberCount=member_counts.get(family.id, 0),
+                plannerItemCount=item_counts.get(family.id, 0),
+                completionCount=completion_counts.get(family.id, 0),
+                lastActivityAt=_iso(last_activity.get(family.id)),
+            )
+            for family in families
+        ],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/planner", response_model=PlannerMetricsResponse)
+def get_planner_metrics(
+    days: int = Query(default=30, ge=1, le=MAX_DAYS),
+    _admin: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Planner totals, completions in the window, and breakdowns."""
+    start, _now_value = _window(days)
+
+    completions = (
+        db.query(PlannerItemCompletion)
+        .filter(PlannerItemCompletion.completed_at >= start)
+        .all()
+    )
+    by_day = Counter(completion.completed_at.date().isoformat() for completion in completions)
+
+    top_items = (
+        db.query(PlannerItem)
+        .order_by(PlannerItem.completion_count.desc(), PlannerItem.id)
+        .limit(10)
+        .all()
+    )
+
+    member_counts = Counter(completion.completed_by_id for completion in completions)
+    members = (
+        db.query(User).filter(User.id.in_(list(member_counts))).all() if member_counts else []
+    )
+    member_by_id = {user.id: user for user in members}
+
+    return PlannerMetricsResponse(
+        windowDays=days,
+        totalItems=db.query(func.count(PlannerItem.id)).scalar(),
+        completedItems=db.query(func.count(PlannerItem.id))
+        .filter(PlannerItem.status == "completed")
+        .scalar(),
+        totalCompletions=db.query(func.count(PlannerItemCompletion.id)).scalar(),
+        completionsInWindow=len(completions),
+        completionsByDay=[
+            PlannerDayCount(date=date, completions=count)
+            for date, count in sorted(by_day.items())
+        ],
+        topItems=[
+            TopItem(
+                itemId=item.id,
+                description=item.description,
+                category=item.category,
+                completionCount=item.completion_count,
+            )
+            for item in top_items
+        ],
+        completionsByMember=[
+            MemberCompletion(
+                userId=user_id,
+                email=member_by_id[user_id].email,
+                name=member_by_id[user_id].name,
+                completions=count,
+            )
+            for user_id, count in sorted(
+                member_counts.items(), key=lambda pair: (-pair[1], pair[0])
+            )
+            if user_id in member_by_id
+        ],
+    )
+
+
+@router.get("/activity", response_model=ActivityListResponse)
+def list_activity(
+    limit: int = Query(default=50, ge=1, le=MAX_LIMIT),
+    offset: int = Query(default=0, ge=0),
+    action: Optional[str] = Query(default=None, max_length=40),
+    _admin: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Paginated global audit log, newest first, optionally filtered by action."""
+    query = db.query(FamilyAuditLog)
+    if action:
+        query = query.filter(FamilyAuditLog.action == action)
+    total = query.count()
+    entries = (
+        query.order_by(FamilyAuditLog.created_at.desc(), FamilyAuditLog.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+
+    family_names = {
+        family.id: family.name
+        for family in db.query(Family).filter(Family.id.in_({e.family_id for e in entries})).all()
+    } if entries else {}
+    actors = {
+        user.id: user
+        for user in db.query(User).filter(User.id.in_({e.actor_id for e in entries})).all()
+    } if entries else {}
+
+    return ActivityListResponse(
+        entries=[
+            ActivityEntry(
+                id=entry.id,
+                familyId=entry.family_id,
+                familyName=family_names.get(entry.family_id),
+                actorId=entry.actor_id,
+                actorEmail=actors[entry.actor_id].email if entry.actor_id in actors else None,
+                actorName=actors[entry.actor_id].name if entry.actor_id in actors else None,
+                appId=entry.app_id,
+                action=entry.action,
+                resourceId=entry.resource_id,
+                createdAt=_iso(entry.created_at),
+            )
+            for entry in entries
+        ],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/health", response_model=HealthResponse)
+def get_health(
+    _admin: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Database connectivity check plus row counts for the main tables."""
+    db.execute(text("SELECT 1"))
+    return HealthResponse(
+        status="ok",
+        database=db.bind.dialect.name,
+        checkedAt=_iso(_now()),
+        tableCounts={
+            "users": db.query(func.count(User.id)).scalar(),
+            "families": db.query(func.count(Family.id)).scalar(),
+            "family_memberships": db.query(func.count(FamilyMembership.id)).scalar(),
+            "family_sessions": db.query(func.count(FamilySession.token_hash)).scalar(),
+            "email_codes": db.query(func.count(EmailCode.id)).scalar(),
+            "family_apps": db.query(func.count(FamilyApp.id)).scalar(),
+            "planner_items": db.query(func.count(PlannerItem.id)).scalar(),
+            "planner_item_completions": db.query(func.count(PlannerItemCompletion.id)).scalar(),
+            "family_audit_logs": db.query(func.count(FamilyAuditLog.id)).scalar(),
+        },
+    )

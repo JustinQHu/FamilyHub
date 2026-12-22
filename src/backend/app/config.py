@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     # Security
     SECRET_KEY: str = "your-secret-key-change-in-production"
     BACKEND_API_KEY: str = ""
+    # Platform admins (comma-separated emails). Fail-closed: when empty,
+    # no user can access /api/admin/* endpoints.
+    ADMIN_EMAILS: Union[List[str], str] = []
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
     
@@ -56,6 +59,23 @@ class Settings(BaseSettings):
         env_file = ".env"
         case_sensitive = True
     
+    @field_validator("ADMIN_EMAILS", mode="before")
+    @classmethod
+    def parse_admin_emails(cls, v):
+        """Parse ADMIN_EMAILS from a comma-separated string or list."""
+        if isinstance(v, str):
+            return [email.strip().lower() for email in v.split(",") if email.strip()]
+        if isinstance(v, list):
+            return [str(email).strip().lower() for email in v if str(email).strip()]
+        return v
+
+    def get_admin_emails(self) -> List[str]:
+        """Return the normalized (lowercase) platform-admin email allowlist."""
+        emails = self.ADMIN_EMAILS
+        if isinstance(emails, str):
+            return [email.strip().lower() for email in emails.split(",") if email.strip()]
+        return [str(email).strip().lower() for email in emails if str(email).strip()] if isinstance(emails, list) else []
+
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
     def parse_cors_origins(cls, v):
