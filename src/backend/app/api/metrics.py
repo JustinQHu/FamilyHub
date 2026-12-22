@@ -17,7 +17,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from sqlalchemy import func, text
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -86,7 +86,6 @@ class UserMetric(BaseModel):
     name: Optional[str]
     createdAt: str
     familyCount: int
-    membershipCount: int
     lastActiveAt: Optional[str]
 
 
@@ -248,17 +247,20 @@ def list_user_metrics(
         .all()
     )
 
-    # One aggregate query for last activity per actor, instead of N+1.
+    # Aggregates restricted to the returned page, instead of all rows.
+    user_ids = [user.id for user in users]
     last_active = dict(
         db.query(FamilyAuditLog.actor_id, func.max(FamilyAuditLog.created_at))
+        .filter(FamilyAuditLog.actor_id.in_(user_ids))
         .group_by(FamilyAuditLog.actor_id)
         .all()
-    )
+    ) if user_ids else {}
     family_counts = dict(
         db.query(FamilyMembership.user_id, func.count(FamilyMembership.id))
+        .filter(FamilyMembership.user_id.in_(user_ids))
         .group_by(FamilyMembership.user_id)
         .all()
-    )
+    ) if user_ids else {}
 
     return UserListResponse(
         users=[
@@ -268,7 +270,6 @@ def list_user_metrics(
                 name=user.name,
                 createdAt=_iso(user.created_at),
                 familyCount=family_counts.get(user.id, 0),
-                membershipCount=family_counts.get(user.id, 0),
                 lastActiveAt=_iso(last_active.get(user.id)),
             )
             for user in users
@@ -296,28 +297,34 @@ def list_family_metrics(
         .all()
     )
 
+    # Aggregates restricted to the returned page, instead of all rows.
+    family_ids = [family.id for family in families]
     member_counts = dict(
         db.query(FamilyMembership.family_id, func.count(FamilyMembership.id))
+        .filter(FamilyMembership.family_id.in_(family_ids))
         .group_by(FamilyMembership.family_id)
         .all()
-    )
+    ) if family_ids else {}
     item_counts = dict(
         db.query(PlannerItem.family_id, func.count(PlannerItem.id))
+        .filter(PlannerItem.family_id.in_(family_ids))
         .group_by(PlannerItem.family_id)
         .all()
-    )
+    ) if family_ids else {}
     # Completions are recorded per item, so join through PlannerItem.
     completion_counts = dict(
         db.query(PlannerItem.family_id, func.count(PlannerItemCompletion.id))
         .join(PlannerItemCompletion, PlannerItemCompletion.item_id == PlannerItem.id)
+        .filter(PlannerItem.family_id.in_(family_ids))
         .group_by(PlannerItem.family_id)
         .all()
-    )
+    ) if family_ids else {}
     last_activity = dict(
         db.query(FamilyAuditLog.family_id, func.max(FamilyAuditLog.created_at))
+        .filter(FamilyAuditLog.family_id.in_(family_ids))
         .group_by(FamilyAuditLog.family_id)
         .all()
-    )
+    ) if family_ids else {}
 
     return FamilyListResponse(
         families=[
@@ -347,21 +354,37 @@ def get_planner_metrics(
     """Planner totals, completions in the window, and breakdowns."""
     start, _now_value = _window(days)
 
-    completions = (
-        db.query(PlannerItemCompletion)
+    # Aggregate in SQL over the window instead of loading every completion.
+    # Date bucketing stays in Python (no func.date(), for SQLite/PostgreSQL parity).
+    completed_ats = (
+        db.query(PlannerItemCompletion.completed_at)
         .filter(PlannerItemCompletion.completed_at >= start)
         .all()
     )
-    by_day = Counter(completion.completed_at.date().isoformat() for completion in completions)
+    by_day = Counter(row[0].date().isoformat() for row in completed_ats)
 
-    top_items = (
-        db.query(PlannerItem)
-        .order_by(PlannerItem.completion_count.desc(), PlannerItem.id)
+    top_counts = (
+        db.query(PlannerItemCompletion.item_id, func.count(PlannerItemCompletion.id))
+        .filter(PlannerItemCompletion.completed_at >= start)
+        .group_by(PlannerItemCompletion.item_id)
+        .order_by(func.count(PlannerItemCompletion.id).desc(), PlannerItemCompletion.item_id)
         .limit(10)
         .all()
     )
+    top_items_by_id = {
+        item.id: item
+        for item in db.query(PlannerItem)
+        .filter(PlannerItem.id.in_([item_id for item_id, _ in top_counts]))
+        .all()
+    } if top_counts else {}
 
-    member_counts = Counter(completion.completed_by_id for completion in completions)
+    member_counts = dict(
+        db.query(PlannerItemCompletion.completed_by_id, func.count(PlannerItemCompletion.id))
+        .filter(PlannerItemCompletion.completed_at >= start)
+        .group_by(PlannerItemCompletion.completed_by_id)
+        .order_by(func.count(PlannerItemCompletion.id).desc(), PlannerItemCompletion.completed_by_id)
+        .all()
+    )
     members = (
         db.query(User).filter(User.id.in_(list(member_counts))).all() if member_counts else []
     )
@@ -374,19 +397,20 @@ def get_planner_metrics(
         .filter(PlannerItem.status == "completed")
         .scalar(),
         totalCompletions=db.query(func.count(PlannerItemCompletion.id)).scalar(),
-        completionsInWindow=len(completions),
+        completionsInWindow=len(completed_ats),
         completionsByDay=[
             PlannerDayCount(date=date, completions=count)
             for date, count in sorted(by_day.items())
         ],
         topItems=[
             TopItem(
-                itemId=item.id,
-                description=item.description,
-                category=item.category,
-                completionCount=item.completion_count,
+                itemId=item_id,
+                description=top_items_by_id[item_id].description,
+                category=top_items_by_id[item_id].category,
+                completionCount=count,
             )
-            for item in top_items
+            for item_id, count in top_counts
+            if item_id in top_items_by_id
         ],
         completionsByMember=[
             MemberCompletion(
@@ -460,10 +484,10 @@ def get_health(
     db: Session = Depends(get_db),
 ):
     """Database connectivity check plus row counts for the main tables."""
-    db.execute(text("SELECT 1"))
+    db.execute(select(1))
     return HealthResponse(
         status="ok",
-        database=db.bind.dialect.name,
+        database=db.get_bind().dialect.name,
         checkedAt=_iso(_now()),
         tableCounts={
             "users": db.query(func.count(User.id)).scalar(),

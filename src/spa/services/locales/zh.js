@@ -31,6 +31,7 @@ export default {
   'nav.syncAttention': '计划同步需要处理：{message}',
 
   'admin.title': '管理指标',
+  'admin.back': '返回主页',
   'admin.window': '最近（天）',
   'admin.refresh': '刷新',
   'admin.loading': '正在加载指标…',
