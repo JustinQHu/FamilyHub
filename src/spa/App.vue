@@ -206,11 +206,6 @@ onUnmounted(() => {
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 10v10h16V10M3 10l2-6h14l2 6M3 10c0 2 3 3 4.5 0 1.5 3 3 3 4.5 0 1.5 3 3 3 4.5 0 1.5 3 4.5 2 4.5 0M9 20v-6h6v6"/></svg>
           <span class="label">{{ t('nav.store') }}</span>
         </a>
-        <a v-if="mode === 'accounts'" href="/admin" :aria-current="currentPage === 'admin' ? 'page' : undefined"
-          @click="navigate($event, '/admin')">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10m8 10V4m8 16v-7"/></svg>
-          <span class="label">{{ t('nav.admin') }}</span>
-        </a>
         <a v-if="mode !== 'accounts'" href="/planner/" :aria-current="currentPage === 'planner' ? 'page' : undefined"
           @click="navigate($event, '/planner/')">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h3m-3 3h7"/></svg>

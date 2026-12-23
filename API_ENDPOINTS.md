@@ -101,10 +101,11 @@ must be listed in the backend `ADMIN_EMAILS` setting (comma-separated,
 case-insensitive). Family ownership does not grant access. Unauthenticated
 requests return `401`; authenticated non-admins return `403`. When
 `ADMIN_EMAILS` is empty (the default), access is fail-closed and every
-authenticated user receives `403`. The `/admin` page in the SPA calls the
-first five endpoints; `/health` is API-only.
+authenticated user receives `403`. The `/admin` page uses these endpoints
+except `/health`, which is API-only.
 
 - `GET /api/admin/metrics/overview?days=30` - Platform totals plus activity in the last `days` days (1–365): user/family counts, memberships, planner items/completions, sessions, pending email codes, family apps, enabled appliances. "Active" users/families are distinct audit-log actors/families in the window.
+- `GET /api/admin/metrics/trends?days=30` - Daily new users/families, cumulative `totalUsers`/`totalFamilies`, and distinct active audit-log actors/families for 1–365 UTC calendar days, including today so far. Days without events have zero daily counts; totals carry forward.
 - `GET /api/admin/metrics/users?limit=50&offset=0` - Paginated users, newest first, with family counts and last activity.
 - `GET /api/admin/metrics/families?limit=50&offset=0` - Paginated families, newest first, with member/planner-item/completion counts and last activity.
 - `GET /api/admin/metrics/planner?days=30` - Planner totals, completions in the window (1–365 days), completions by day, top 10 items, and completions by member.
@@ -113,3 +114,6 @@ first five endpoints; `/health` is API-only.
 
 List endpoints accept `limit` from 1 to 100 and `offset` from 0. Response
 fields use camelCase; timestamps are ISO-8601 UTC with a `Z` suffix.
+Trend days differ from the rolling overview window. Totals count retained
+records created by each day; deletions can make past totals too low. Audit
+events are not backfilled before logging began.

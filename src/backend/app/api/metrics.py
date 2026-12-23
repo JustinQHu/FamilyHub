@@ -6,9 +6,7 @@ ownership is intentionally *not* sufficient: these endpoints aggregate
 across all families, so they are gated by platform-admin status only.
 
 All endpoints are synchronous (matching ``planner_stats.py``) and use
-ORM queries only — no raw SQL strings and no ``func.date()``, so the
-same code works on SQLite and PostgreSQL. Date bucketing is done in
-Python from ``created_at``/``completed_at`` values.
+ORM queries compatible with SQLite and PostgreSQL.
 """
 
 from collections import Counter
@@ -78,6 +76,22 @@ class OverviewResponse(BaseModel):
     totalEmailCodes: int
     totalFamilyApps: int
     enabledAppliances: int
+
+
+class TrendDay(BaseModel):
+    date: str
+    newUsers: int
+    newFamilies: int
+    totalUsers: int
+    totalFamilies: int
+    activeUsers: int
+    activeFamilies: int
+
+
+class TrendResponse(BaseModel):
+    windowDays: int
+    generatedAt: str
+    points: list[TrendDay]
 
 
 class UserMetric(BaseModel):
@@ -228,6 +242,61 @@ def get_overview(
         .filter(FamilyAppliance.enabled == True)  # noqa: E712
         .scalar(),
     )
+
+
+@router.get("/trends", response_model=TrendResponse)
+def get_trends(
+    days: int = Query(default=30, ge=1, le=MAX_DAYS),
+    _admin: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Daily UTC growth, retained-record totals, and distinct audit activity."""
+    now = _now()
+    start = datetime.combine(now.date() - timedelta(days=days - 1), datetime.min.time())
+
+    def creation_counts(model):
+        day = func.date(model.created_at)
+        return {
+            str(date): count
+            for date, count in db.query(day, func.count(model.id))
+            .filter(model.created_at >= start, model.created_at <= now)
+            .group_by(day)
+            .all()
+        }
+
+    new_users = creation_counts(User)
+    new_families = creation_counts(Family)
+    total_users = db.query(func.count(User.id)).filter(User.created_at < start).scalar()
+    total_families = db.query(func.count(Family.id)).filter(Family.created_at < start).scalar()
+    activity_day = func.date(FamilyAuditLog.created_at)
+    activity = {
+        str(date): (users, families)
+        for date, users, families in db.query(
+            activity_day,
+            func.count(func.distinct(FamilyAuditLog.actor_id)),
+            func.count(func.distinct(FamilyAuditLog.family_id)),
+        )
+        .filter(FamilyAuditLog.created_at >= start, FamilyAuditLog.created_at <= now)
+        .group_by(activity_day)
+        .all()
+    }
+
+    points = []
+    for offset in range(days):
+        date = (start.date() + timedelta(days=offset)).isoformat()
+        active_users, active_families = activity.get(date, (0, 0))
+        total_users += new_users.get(date, 0)
+        total_families += new_families.get(date, 0)
+        points.append(TrendDay(
+            date=date,
+            newUsers=new_users.get(date, 0),
+            newFamilies=new_families.get(date, 0),
+            totalUsers=total_users,
+            totalFamilies=total_families,
+            activeUsers=active_users,
+            activeFamilies=active_families,
+        ))
+    return TrendResponse(windowDays=days, generatedAt=_iso(now), points=points)
 
 
 @router.get("/users", response_model=UserListResponse)

@@ -1,6 +1,7 @@
 import { apiClient } from './api.js'
 
 export const getAdminOverview = (days = 30) => apiClient.get(`/api/admin/metrics/overview?days=${days}`)
+export const getAdminTrends = (days = 30) => apiClient.get(`/api/admin/metrics/trends?days=${days}`)
 export const getAdminUsers = ({ limit = 50, offset = 0 } = {}) =>
   apiClient.get(`/api/admin/metrics/users?limit=${limit}&offset=${offset}`)
 export const getAdminFamilies = ({ limit = 50, offset = 0 } = {}) =>

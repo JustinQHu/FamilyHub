@@ -103,14 +103,17 @@ Direct visits and refreshes work at each URL. Existing `/planner/` and `/sleep/`
 
 ### Platform Admin Metrics
 
-The **Admin Metrics** page (`/admin`, linked from the left nav when an account
-has an active family) aggregates data across **all** families: overview cards
-(total/new/active users, total/active families, planner completions, active
-sessions, pending email codes), the 10 most recent users and families, top
-planner items, and recent global activity. The window selector offers 7, 30,
-90, or 365 days, and **Refresh** reloads the sections. "Active" means real
-activity — distinct audit-log actors/families in the window — not rows merely
-created recently.
+The **Admin Metrics** page, accessed directly at `/admin`, aggregates data
+across **all** families: overview cards (total/new/active users, total/active
+families, planner completions, active sessions, pending email codes), the 10
+most recent users and families, top planner items, and recent global activity.
+Individual charts show total users/families over time and daily distinct
+audit-log actors/families.
+Time-based cards, charts, and planner rankings each have their own 7, 30,
+90, or 365-day selector; **Refresh** preserves those selections. Charts use
+UTC calendar days, including today so far; time-based cards and rankings use
+rolling windows. Historical totals use retained records, so deletions can
+understate past totals. Audit activity is not backfilled before logging began.
 
 Access is gated by the platform-admin allowlist, **not** by family ownership
 alone. Set `ADMIN_EMAILS` in `src/backend/.env` to a comma-separated list of
