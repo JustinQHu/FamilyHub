@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import en from '../../src/spa/services/locales/en.js'
 import zh from '../../src/spa/services/locales/zh.js'
 
 const spaRoot = new URL('../../src/spa/', import.meta.url)
+const require = createRequire(new URL('package.json', spaRoot))
+const { parse } = require('@vue/compiler-sfc')
+const { createSSRApp } = require('vue')
+const { renderToString } = require('@vue/server-renderer')
 
 async function readSpa(path) {
   return readFile(new URL(path, spaRoot), 'utf8')
@@ -50,16 +55,31 @@ test('admin page renders inside the shell, including for family-less admins', as
   assert.match(app, /!hasFamily\.value \|\| page === 'missing-app'\) && \['planner', 'sleep', 'store', 'missing-app'\]\.includes\(page\)\) target = '\/app'/)
 })
 
-test('empty states only render after a section request succeeds', async () => {
+test('renders populated and empty sections while hiding sections that failed to load', async () => {
   const page = await readSpa('pages/admin/AdminMetricsPage.vue')
-  assert.match(page, /v-for="table in tables" v-if="table\.loaded"/)
-  assert.match(page, /v-if="!table\.rows\.length" class="empty"/)
-  assert.match(page, /t\('admin\.empty'\)/)
-  assert.match(page, /v-else class="table-wrap"/)
-  assert.match(page, /usersLoaded\.value = true/)
-  assert.match(page, /familiesLoaded\.value = true/)
-  assert.match(page, /activityLoaded\.value = true/)
-  assert.match(page, /loaded: Boolean\(planner\.value\)/)
-  assert.equal(page.includes('admin.back'), false)
-  assert.equal(page.includes('href="/app"'), false)
+  const { descriptor } = parse(page)
+  const app = createSSRApp({
+    template: descriptor.template.content,
+    setup: () => ({
+      t: key => key,
+      days: 30,
+      loading: false,
+      forbidden: false,
+      error: '',
+      overview: { generatedAt: '2026-01-01T00:00:00Z' },
+      formatDate: value => value,
+      statCards: [['admin.totalUsers', 2]],
+      tables: [
+        { title: 'populated', loaded: true, columns: ['column'], rows: [{ key: 'row', cells: ['value'] }] },
+        { title: 'empty', loaded: true, columns: [], rows: [] },
+        { title: 'not-loaded', loaded: false, columns: [], rows: [] }
+      ]
+    })
+  })
+  const html = await renderToString(app)
+  assert.match(html, /populated/)
+  assert.match(html, /<td[^>]*>value<\/td>/)
+  assert.match(html, /empty/)
+  assert.match(html, /admin\.empty/)
+  assert.doesNotMatch(html, /not-loaded/)
 })

@@ -134,20 +134,22 @@ onMounted(load)
         <div v-for="[label, value] in statCards" :key="label" class="card"><span>{{ t(label) }}</span><strong>{{ value }}</strong></div>
       </section>
 
-      <section v-for="table in tables" v-if="table.loaded" :key="table.title" class="panel">
-        <h2>{{ t(table.title) }}</h2>
-        <p v-if="!table.rows.length" class="empty">{{ t('admin.empty') }}</p>
-        <div v-else class="table-wrap">
-          <table>
-            <thead><tr><th v-for="column in table.columns" :key="column">{{ t(column) }}</th></tr></thead>
-            <tbody>
-              <tr v-for="row in table.rows" :key="row.key">
-                <td v-for="(cell, index) in row.cells" :key="index">{{ cell }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <template v-for="table in tables" :key="table.title">
+        <section v-if="table.loaded" class="panel">
+          <h2>{{ t(table.title) }}</h2>
+          <p v-if="!table.rows.length" class="empty">{{ t('admin.empty') }}</p>
+          <div v-else class="table-wrap">
+            <table>
+              <thead><tr><th v-for="column in table.columns" :key="column">{{ t(column) }}</th></tr></thead>
+              <tbody>
+                <tr v-for="row in table.rows" :key="row.key">
+                  <td v-for="(cell, index) in row.cells" :key="index">{{ cell }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </template>
 
       <p class="generated">{{ t('admin.generatedAt', { date: formatDate(overview.generatedAt) }) }}</p>
     </template>
