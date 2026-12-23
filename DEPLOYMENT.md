@@ -273,6 +273,9 @@ FRONTEND_URL=https://familyhub.example.com
 CORS_ORIGINS=["https://familyhub.example.com"]
 EMAIL_PROVIDER=smtp
 EMAILS_FROM_EMAIL=verified-sender@example.com
+# Platform admins for the /admin metrics dashboard (comma-separated account
+# emails, case-insensitive). Leave empty to disable admin access entirely.
+ADMIN_EMAILS=admin@example.com
 SMTP_HOST=smtp-relay.brevo.com
 SMTP_PORT=587
 SMTP_USE_TLS=True
@@ -311,6 +314,37 @@ Compose forces `DEBUG=False` and does not publish PostgreSQL's port.
 See [Brevo's SMTP instructions](https://help.brevo.com/hc/en-us/articles/7924908994450-Send-transactional-emails-using-Brevo-SMTP)
 for account and sender requirements. The existing generic SMTP and SendGrid
 providers remain available for other deployments.
+
+#### Platform admin access (metrics dashboard)
+
+The `/admin` page shows platform-wide metrics aggregated across all families
+(overview totals, recent users/families, top planner items, recent activity).
+Access is controlled solely by `ADMIN_EMAILS` in `.env.production` — the
+backend loads it via the Compose `env_file`, so no GitHub secret or Worker
+secret is involved. The allowlist is a comma-separated list of registered
+account emails, matched case-insensitively; family ownership does **not**
+grant access.
+
+- Leave `ADMIN_EMAILS` empty (or unset) and the dashboard is fail-closed:
+  signed-in users see "You do not have platform admin access." and
+  `/api/admin/metrics/*` returns `403`.
+- To grant access, add the user's registered email, save the file with mode
+  `600`, and redeploy the backend (or recreate the container) so the new
+  allowlist is loaded. Removing an email takes effect the same way.
+- Verify after deploying: sign in as an allowlisted account and open `/admin`
+  through the Worker; a non-admin account should see the access-denied
+  message. Directly, with a session cookie from a signed-in browser:
+
+  ```bash
+  curl -s -H "X-FamilyHub-API-Key: $BACKEND_API_KEY" \
+    -H "Cookie: session_token=<session-token>" \
+    https://api.yourdomain.com/api/admin/metrics/overview?days=30
+  ```
+
+  An allowlisted session returns `200`; a valid non-admin session returns
+  `403` and no session returns `401`. See
+  [API_ENDPOINTS.md](API_ENDPOINTS.md#platform-admin-metrics) for the full
+  endpoint list.
 
 ### 3. Configure GitHub
 
@@ -357,7 +391,10 @@ curl --fail http://127.0.0.1:8000/api/health
 ```
 
 The health endpoint checks that the backend responds; it does not verify email
-delivery. If the run fails, inspect the GitHub Actions log and Compose logs:
+delivery. If `ADMIN_EMAILS` is set, also confirm `/admin` loads metrics for an
+allowlisted account and shows the access-denied message for a non-admin (see
+[Platform admin access](#platform-admin-access-metrics-dashboard)). If the run
+fails, inspect the GitHub Actions log and Compose logs:
 
 ```bash
 cd /opt/familyhub

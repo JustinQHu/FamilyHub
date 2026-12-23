@@ -97,8 +97,33 @@ The SPA supports English and Chinese (中文). Account language and theme choice
 | Family Space | `/app` | Family setup and entry cards for added MiniApps |
 | Explore MiniApps | `/store` | Browse templates and, as owner, add named MiniApp instances |
 | MiniApp instance | `/apps/{id}` | Open an added MiniApp |
+| Admin Metrics | `/admin` | Platform-wide metrics dashboard (platform admins only; see below) |
 
 Direct visits and refreshes work at each URL. Existing `/planner/` and `/sleep/` links open the corresponding MiniApp when the active space has exactly one instance of that type; otherwise they return to Family Space.
+
+### Platform Admin Metrics
+
+The **Admin Metrics** page (`/admin`, linked from the left nav for signed-in
+accounts) aggregates data across **all** families: overview cards (total/new/
+active users and families, planner completions, active sessions, pending email
+codes), the 10 most recent users and families, top planner items, and recent
+global activity. The window selector offers 7, 30, 90, or 365 days, and
+**Refresh** reloads the sections. "Active" means real activity — distinct
+audit-log actors/families in the window — not rows merely created recently.
+
+Access is gated by the platform-admin allowlist, **not** by family ownership:
+family owners only ever see their own family. Set `ADMIN_EMAILS` in
+`src/backend/.env` to a comma-separated list of registered account emails
+(matching is case-insensitive), then restart the backend:
+
+```ini
+ADMIN_EMAILS=admin@example.com,ops@example.com
+```
+
+Leave it empty (the default) and the dashboard is fail-closed: every signed-in
+user sees "You do not have platform admin access." and the API returns `403`.
+Signed-out visits redirect to `/login`. The underlying endpoints are listed in
+[API_ENDPOINTS.md](API_ENDPOINTS.md#platform-admin-metrics).
 
 ### Activity Planner
 
@@ -158,7 +183,10 @@ and set `DEBUG=True`, `DATABASE_URL=sqlite:///./familyhub.db`, and
 `EMAIL_PROVIDER=console`. Generate **two different** values with
 `openssl rand -hex 32` and set them as `SECRET_KEY` and `BACKEND_API_KEY`.
 Use secrets only for local development; never commit them or reuse production
-secrets. Keep `AUTO_MIGRATE` unset or set to `True`.
+secrets. Keep `AUTO_MIGRATE` unset or set to `True`. To use the Admin Metrics
+dashboard, also set `ADMIN_EMAILS` to the email you will register with (see
+[Platform Admin Metrics](#platform-admin-metrics)); it is optional and
+fail-closed when empty.
 
 Back up any existing local database first, then run:
 
@@ -218,6 +246,10 @@ prefix the backend key with `VITE_` or put it in browser code.
 3. Create a Family Space. It starts empty: open **Explore MiniApps**, add an Activity
    Planner or Sound Space, and open its card in Family Space. Add another named
    instance if desired.
+4. (Optional) To check the Admin Metrics dashboard, register with an email
+   listed in `ADMIN_EMAILS`, restart the backend so the allowlist is reloaded,
+   sign in, and open http://localhost:5173/admin. A non-admin account shows
+   the "no platform admin access" message instead of metrics.
 
 If Vite chooses another port, use the URL it prints; update `FRONTEND_URL` in
 the backend `.env` if testing invitation links. Stop each server with
@@ -299,6 +331,7 @@ SECRET_KEY=your-32-character-secret-key-here
 BACKEND_API_KEY=your-separate-local-backend-api-key
 FRONTEND_URL=http://localhost:5173
 CORS_ORIGINS=["http://localhost:5173", "http://localhost:8000"]
+ADMIN_EMAILS=admin@example.com   # Platform admins for /admin; comma-separated, case-insensitive. Empty = fail-closed (nobody can access /api/admin/*)
 
 # Email: console (prints codes in the backend log), sendgrid, or smtp
 EMAIL_PROVIDER=console

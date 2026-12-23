@@ -5,7 +5,9 @@
 The backend requires `X-FamilyHub-API-Key` on every HTTP path except
 `/api/health`. The Cloudflare Worker and local Vite proxy add this header;
 never expose the key to the browser. Account-specific endpoints also require
-the user's session cookie.
+the user's session cookie. Platform-admin endpoints additionally require the
+session user's email to be on the `ADMIN_EMAILS` allowlist (see
+[Platform Admin Metrics](#platform-admin-metrics)).
 
 ## 📡 API Endpoints
 
@@ -87,6 +89,27 @@ backup guidance before applying migrations.
 - `GET /api/family/appliances` - Get family's enabled appliances
 - `POST /api/family/appliances/{id}/toggle` - Enable/disable appliance (owner only)
 
+### Platform Admin Metrics
+
+All endpoints are read-only and aggregate across **all** families. They
+require the session cookie **and** a platform-admin session: the user's email
+must be listed in the backend `ADMIN_EMAILS` setting (comma-separated,
+case-insensitive). Family ownership does not grant access. Unauthenticated
+requests return `401`; authenticated non-admins return `403`. When
+`ADMIN_EMAILS` is empty (the default), access is fail-closed and every
+request returns `403`. The `/admin` page in the SPA calls the first five
+endpoints; `/health` is API-only.
+
+- `GET /api/admin/metrics/overview?days=30` - Platform totals plus activity in the last `days` days (1–365): user/family counts, memberships, planner items/completions, sessions, pending email codes, family apps, enabled appliances. "Active" users/families are distinct audit-log actors/families in the window.
+- `GET /api/admin/metrics/users?limit=50&offset=0` - Paginated users, newest first, with family counts and last activity.
+- `GET /api/admin/metrics/families?limit=50&offset=0` - Paginated families, newest first, with member/planner-item/completion counts and last activity.
+- `GET /api/admin/metrics/planner?days=30` - Planner totals, completions in the window (1–365 days), completions by day, top 10 items, and completions by member.
+- `GET /api/admin/metrics/activity?limit=50&offset=0&action=` - Paginated global audit log, newest first, optionally filtered by `action` (max 40 chars).
+- `GET /api/admin/metrics/health` - Database connectivity check plus row counts for the main tables (distinct from the public `GET /api/health`).
+
+List endpoints accept `limit` from 1 to 100 and `offset` from 0. Response
+fields use camelCase; timestamps are ISO-8601 UTC with a `Z` suffix.
+
 **Interactive API Docs**: http://localhost:5173/docs through the local Vite proxy
 
 ## 🔌 API Endpoints
@@ -116,5 +139,12 @@ backup guidance before applying migrations.
 - `GET /api/appliances` - List all available appliances
 - `GET /api/family/appliances` - Get family's enabled appliances
 - `POST /api/family/appliances/{id}/toggle` - Toggle appliance status
+
+### Platform Admin Metrics
+
+- `GET /api/admin/metrics/overview?days=30` - Platform totals and windowed activity (platform admin only)
+- `GET /api/admin/metrics/users`, `/families`, `/activity` - Paginated users, families, and global audit log (platform admin only)
+- `GET /api/admin/metrics/planner?days=30` - Planner totals, completions by day, top items, completions by member (platform admin only)
+- `GET /api/admin/metrics/health` - Database check plus table row counts (platform admin only)
 
 Local auto-generated API documentation is available at http://localhost:5173/docs.
