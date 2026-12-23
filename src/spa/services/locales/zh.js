@@ -26,6 +26,7 @@ export default {
   'nav.sound': '声音空间',
   'nav.babySound': '宝宝声音空间',
   'nav.store': '探索迷你应用',
+  'nav.version': 'FamilyHub 版本 {version}',
   'nav.logout': '退出登录',
   'nav.syncAttention': '计划同步需要处理：{message}',
 

@@ -101,6 +101,9 @@ The SPA supports English and Chinese (中文). Account language and theme choice
 
 Direct visits and refreshes work at each URL. Existing `/planner/` and `/sleep/` links open the corresponding MiniApp when the active space has exactly one instance of that type; otherwise they return to Family Space.
 
+The navigation's version indicator shows the release version from
+[`APP_VERSION`](APP_VERSION) included in the frontend build.
+
 ### Platform Admin Metrics
 
 The **Admin Metrics** page, accessed directly at `/admin`, aggregates data
