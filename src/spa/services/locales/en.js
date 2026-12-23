@@ -26,6 +26,7 @@ export default {
   'nav.sound': 'Sound Space',
   'nav.babySound': 'Baby Sound Space',
   'nav.store': 'Explore MiniApps',
+  'nav.version': 'FamilyHub version {version}',
   'nav.logout': 'Log out',
   'nav.syncAttention': 'Planner sync needs attention: {message}',
 

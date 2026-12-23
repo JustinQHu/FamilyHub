@@ -16,9 +16,11 @@ import { useSyncStore } from './stores/SyncStore'
 import { t, locale } from './services/i18n.js'
 import { getFamilyApps } from './services/familyApps.js'
 import { setPlannerAppId } from './services/plannerItems.js'
+import releaseVersion from '../../APP_VERSION?raw'
 
 const familyStore = useFamilyStore()
 const syncStore = useSyncStore()
+const appVersion = releaseVersion.trim()
 
 const mode = ref('loading')
 const account = ref(null)
@@ -225,6 +227,13 @@ onUnmounted(() => {
       <p v-if="currentPage === 'sleep' && status === 'error'" class="sidebar-error" role="alert">
         {{ t('nav.syncAttention', { message: errorMessage }) }}
       </p>
+      <div class="system-version" :class="{ 'after-logout': mode !== 'accounts' }" role="img" tabindex="0"
+        :aria-label="t('nav.version', { version: appVersion })" :title="t('nav.version', { version: appVersion })">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-8h.01" stroke-linecap="round" />
+        </svg>
+        <span class="label" aria-hidden="true">v{{ appVersion }}</span>
+      </div>
     </aside>
     </div>
     <div class="content">
@@ -297,7 +306,10 @@ nav a[aria-current="page"] { box-shadow: inset 3px 0 #83d6d5; }
 }
 .logout:hover:not(:disabled) { background: #344667; }
 .logout:disabled { cursor: wait; opacity: .55; }
-.sidebar a:focus-visible, .logout:focus-visible { outline: 3px solid #85d9d8; outline-offset: 3px; }
+.system-version { display: flex; align-items: center; gap: .75rem; margin-top: auto; padding: .7rem .8rem; color: #d2dced; font-size: .85rem; }
+.system-version.after-logout { margin-top: 0; }
+.system-version svg { width: 19px; height: 19px; flex: 0 0 auto; }
+.sidebar a:focus-visible, .logout:focus-visible, .system-version:focus-visible { outline: 3px solid #85d9d8; outline-offset: 3px; }
 .sidebar-error { color: #ffd1d8; font-size: .85rem; overflow-wrap: anywhere; }
 .content { min-width: 0; width: min(100%, 1400px); margin: 0 auto; padding: 0 clamp(1.25rem, 3vw, 2.5rem); }
 @media (max-width: 650px) {
@@ -312,6 +324,7 @@ nav a[aria-current="page"] { box-shadow: inset 3px 0 #83d6d5; }
   nav a { min-height: 42px; }
   .logout { grid-column: 2; grid-row: 1; margin-top: 0; }
   .sidebar-error { grid-column: 1 / -1; }
+  .system-version { grid-column: 1 / -1; margin-top: 0; padding: .25rem .8rem; }
   .content { padding: 0 1rem; }
 }
 </style>
