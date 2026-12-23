@@ -93,6 +93,7 @@ class TestAccessControl:
         "/api/admin/metrics/planner",
         "/api/admin/metrics/activity",
         "/api/admin/metrics/health",
+        "/api/admin/metrics/trends",
     ])
     def test_non_admin_is_403_on_all_endpoints(self, client, admin_allowlist, seeded, path):
         assert client.get(path, cookies=seeded["member"]).status_code == 403
@@ -142,6 +143,68 @@ class TestOverview:
         data = client.get("/api/admin/metrics/overview?days=30", cookies=seeded["admin"]).json()
         assert data["activeUsers"] == 2
         assert data["activeFamilies"] == 1
+
+
+class TestTrends:
+    def test_daily_counts_are_distinct_zero_filled_and_bounded(
+        self, client, admin_allowlist, seeded, db_session, monkeypatch
+    ):
+        from app.api import metrics
+
+        now = datetime(2050, 1, 3, 12)
+        monkeypatch.setattr(metrics, "_now", lambda: now)
+        db_session.add_all([
+            User(id="trend-user-1", email="trend1@example.com", created_at=datetime(2050, 1, 1)),
+            User(id="trend-user-2", email="trend2@example.com", created_at=datetime(2050, 1, 3, 10)),
+            User(id="trend-future", email="future@example.com", created_at=datetime(2050, 1, 3, 13)),
+            Family(id="trend-family-1", name="One", created_at=datetime(2050, 1, 1, 9)),
+            Family(id="trend-family-2", name="Two", created_at=datetime(2050, 1, 3, 11)),
+        ])
+        db_session.flush()
+        db_session.add_all([
+            FamilyAuditLog(family_id="trend-family-1", actor_id="trend-user-1",
+                           action="planner.created", created_at=datetime(2050, 1, 2, 1)),
+            FamilyAuditLog(family_id="trend-family-1", actor_id="trend-user-1",
+                           action="planner.created", created_at=datetime(2050, 1, 2, 2)),
+            FamilyAuditLog(family_id="trend-family-1", actor_id="trend-user-2",
+                           action="planner.created", created_at=datetime(2050, 1, 2, 3)),
+            FamilyAuditLog(family_id="trend-family-2", actor_id="trend-user-2",
+                           action="planner.created", created_at=datetime(2050, 1, 2, 4)),
+            FamilyAuditLog(family_id="trend-family-1", actor_id="trend-user-1",
+                           action="planner.created", created_at=datetime(2050, 1, 3, 13)),
+        ])
+        db_session.commit()
+
+        response = client.get("/api/admin/metrics/trends?days=3", cookies=seeded["admin"])
+        assert response.status_code == 200
+        assert response.json() == {
+            "windowDays": 3,
+            "generatedAt": "2050-01-03T12:00:00Z",
+            "points": [
+                {"date": "2050-01-01", "newUsers": 1, "newFamilies": 1,
+                 "totalUsers": 3, "totalFamilies": 2,
+                 "activeUsers": 0, "activeFamilies": 0},
+                {"date": "2050-01-02", "newUsers": 0, "newFamilies": 0,
+                 "totalUsers": 3, "totalFamilies": 2,
+                 "activeUsers": 2, "activeFamilies": 2},
+                {"date": "2050-01-03", "newUsers": 1, "newFamilies": 1,
+                 "totalUsers": 4, "totalFamilies": 3,
+                 "activeUsers": 0, "activeFamilies": 0},
+            ],
+        }
+
+    def test_trend_access_and_days_bounds(self, client, admin_allowlist, seeded):
+        assert client.get("/api/admin/metrics/trends").status_code == 401
+        for days in (0, 366):
+            assert client.get(
+                f"/api/admin/metrics/trends?days={days}", cookies=seeded["admin"]
+            ).status_code == 422
+        for days in (1, 365):
+            response = client.get(
+                f"/api/admin/metrics/trends?days={days}", cookies=seeded["admin"]
+            )
+            assert response.status_code == 200
+            assert len(response.json()["points"]) == days
 
 
 class TestUsers:
