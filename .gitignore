@@ -86,3 +86,6 @@ env/
 *.swo
 *.db
 *.sqlite
+
+# Pi agent
+.pi/
