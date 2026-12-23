@@ -326,23 +326,16 @@ account emails, matched case-insensitively; family ownership does **not**
 grant access.
 
 - Leave `ADMIN_EMAILS` empty (or unset) and the dashboard is fail-closed:
-  signed-in users see "You do not have platform admin access." and
-  `/api/admin/metrics/*` returns `403`.
+  signed-in users see "You do not have platform admin access." and their
+  `/api/admin/metrics/*` requests return `403`.
 - To grant access, add the user's registered email, save the file with mode
   `600`, and redeploy the backend (or recreate the container) so the new
   allowlist is loaded. Removing an email takes effect the same way.
 - Verify after deploying: sign in as an allowlisted account and open `/admin`
   through the Worker; a non-admin account should see the access-denied
-  message. Directly, with a session cookie from a signed-in browser:
-
-  ```bash
-  curl -s -H "X-FamilyHub-API-Key: $BACKEND_API_KEY" \
-    -H "Cookie: session_token=<session-token>" \
-    https://api.yourdomain.com/api/admin/metrics/overview?days=30
-  ```
-
-  An allowlisted session returns `200`; a valid non-admin session returns
-  `403` and no session returns `401`. See
+  message. In the browser's network panel, check the overview request: an
+  allowlisted session returns `200` and a non-admin session returns `403`.
+  A request without a session returns `401`. See
   [API_ENDPOINTS.md](API_ENDPOINTS.md#platform-admin-metrics) for the full
   endpoint list.
 

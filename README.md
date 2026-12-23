@@ -103,18 +103,19 @@ Direct visits and refreshes work at each URL. Existing `/planner/` and `/sleep/`
 
 ### Platform Admin Metrics
 
-The **Admin Metrics** page (`/admin`, linked from the left nav for signed-in
-accounts) aggregates data across **all** families: overview cards (total/new/
-active users and families, planner completions, active sessions, pending email
-codes), the 10 most recent users and families, top planner items, and recent
-global activity. The window selector offers 7, 30, 90, or 365 days, and
-**Refresh** reloads the sections. "Active" means real activity — distinct
-audit-log actors/families in the window — not rows merely created recently.
+The **Admin Metrics** page (`/admin`, linked from the left nav when an account
+has an active family) aggregates data across **all** families: overview cards
+(total/new/active users, total/active families, planner completions, active
+sessions, pending email codes), the 10 most recent users and families, top
+planner items, and recent global activity. The window selector offers 7, 30,
+90, or 365 days, and **Refresh** reloads the sections. "Active" means real
+activity — distinct audit-log actors/families in the window — not rows merely
+created recently.
 
-Access is gated by the platform-admin allowlist, **not** by family ownership:
-family owners only ever see their own family. Set `ADMIN_EMAILS` in
-`src/backend/.env` to a comma-separated list of registered account emails
-(matching is case-insensitive), then restart the backend:
+Access is gated by the platform-admin allowlist, **not** by family ownership
+alone. Set `ADMIN_EMAILS` in `src/backend/.env` to a comma-separated list of
+registered account emails (matching is case-insensitive), then restart the
+backend:
 
 ```ini
 ADMIN_EMAILS=admin@example.com,ops@example.com
@@ -354,13 +355,17 @@ The former Cloudflare D1 account and planner implementation has been removed. Ex
 
 ### Backend Tests
 
-Run from the repo root (`pytest.ini` points at `tests/`):
+From the repo root, run the tests in a temporary directory. They create and
+drop tables in a fixed-name SQLite fixture database in the working directory:
 
 ```bash
-src/backend/venv/bin/python -m pytest tests/backend -q
+REPO_ROOT="$PWD"
+TEST_DIR="$(mktemp -d)"
+(cd "$TEST_DIR" && "$REPO_ROOT/src/backend/venv/bin/python" -m pytest "$REPO_ROOT/tests/backend" -q)
 ```
 
-Covers health, auth (register, login, logout), email providers, account, planner, planner items, appliances, models and database. Tests use a file-based SQLite database.
+The temporary directory remains available for inspection. Tests cover health,
+auth, email, accounts, planners, appliances, models and the database.
 
 ### Frontend Tests
 

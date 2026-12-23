@@ -11,11 +11,15 @@ session user's email to be on the `ADMIN_EMAILS` allowlist (see
 
 ## 📡 API Endpoints
 
+### Health Check
+- `GET /api/health` - System health status
+
 ### Authentication & Account
 - `POST /api/auth/register/start` - Register step 1: email a 6-digit code (409 if the account already exists)
 - `POST /api/auth/register/verify` - Register step 2: check the code
 - `POST /api/auth/register` - Register step 3: code + name + password → creates the account and session
 - `POST /api/auth/login` - Existing users: email + password → session cookie
+- `POST /api/auth/logout` - Revoke session and clear cookie
 - `GET /api/account` - Get user account & active family
 - `POST /api/account/create-family` - Create new family
 - `POST /api/account/invite-member` - Invite user to family
@@ -97,8 +101,8 @@ must be listed in the backend `ADMIN_EMAILS` setting (comma-separated,
 case-insensitive). Family ownership does not grant access. Unauthenticated
 requests return `401`; authenticated non-admins return `403`. When
 `ADMIN_EMAILS` is empty (the default), access is fail-closed and every
-request returns `403`. The `/admin` page in the SPA calls the first five
-endpoints; `/health` is API-only.
+authenticated user receives `403`. The `/admin` page in the SPA calls the
+first five endpoints; `/health` is API-only.
 
 - `GET /api/admin/metrics/overview?days=30` - Platform totals plus activity in the last `days` days (1–365): user/family counts, memberships, planner items/completions, sessions, pending email codes, family apps, enabled appliances. "Active" users/families are distinct audit-log actors/families in the window.
 - `GET /api/admin/metrics/users?limit=50&offset=0` - Paginated users, newest first, with family counts and last activity.
@@ -109,42 +113,3 @@ endpoints; `/health` is API-only.
 
 List endpoints accept `limit` from 1 to 100 and `offset` from 0. Response
 fields use camelCase; timestamps are ISO-8601 UTC with a `Z` suffix.
-
-**Interactive API Docs**: http://localhost:5173/docs through the local Vite proxy
-
-## 🔌 API Endpoints
-
-### Health Check
-
-- `GET /api/health` - System health status
-
-### Authentication
-
-- `POST /api/auth/register/start`, `/register/verify`, `/register` - Email code → name + password → account
-- `POST /api/auth/login` - Email + password → session
-- `POST /api/auth/logout` - Clear session
-
-### Account & Family Management
-
-- `GET /api/account` - Get current user and families
-- `POST /api/account/create-family`, `/switch-family`, `/invite-member`, `/join-family` - Manage families
-
-### Planner
-
-- `GET /api/planner` - Get legacy family planner state (owner only)
-- `PUT /api/planner` - Update legacy family planner state (owner only, with revision control)
-
-### Appliances
-
-- `GET /api/appliances` - List all available appliances
-- `GET /api/family/appliances` - Get family's enabled appliances
-- `POST /api/family/appliances/{id}/toggle` - Toggle appliance status
-
-### Platform Admin Metrics
-
-- `GET /api/admin/metrics/overview?days=30` - Platform totals and windowed activity (platform admin only)
-- `GET /api/admin/metrics/users`, `/families`, `/activity` - Paginated users, families, and global audit log (platform admin only)
-- `GET /api/admin/metrics/planner?days=30` - Planner totals, completions by day, top items, completions by member (platform admin only)
-- `GET /api/admin/metrics/health` - Database check plus table row counts (platform admin only)
-
-Local auto-generated API documentation is available at http://localhost:5173/docs.
