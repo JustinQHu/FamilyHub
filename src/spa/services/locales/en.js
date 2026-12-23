@@ -31,7 +31,6 @@ export default {
   'nav.syncAttention': 'Planner sync needs attention: {message}',
 
   'admin.title': 'Admin Metrics',
-  'admin.back': 'Back to home',
   'admin.window': 'Last (days)',
   'admin.refresh': 'Refresh',
   'admin.loading': 'Loading metrics…',
@@ -63,6 +62,7 @@ export default {
   'admin.actor': 'Actor',
   'admin.when': 'When',
   'admin.generatedAt': 'Generated at {date}',
+  'admin.empty': 'No data yet.',
 
   'profile.signedIn': 'Signed in',
   'profile.switchFamily': 'SWITCH FAMILY',

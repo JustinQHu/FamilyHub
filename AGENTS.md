@@ -86,7 +86,7 @@
   (cd "$TEST_DIR" && "$REPO_ROOT/src/backend/venv/bin/python" -m pytest "$REPO_ROOT/tests/backend" -q)
   ```
 
-- Frontend/proxy tests: `node --test tests/spa/proxy.test.js src/spa/vite-proxy.test.js`.
+- Frontend/proxy tests: `node --test tests/spa/proxy.test.js tests/spa/admin-metrics.test.js src/spa/vite-proxy.test.js`.
   Deployment tests: `node --test 'tests/deployment/*.test.mjs'`.
   Some other `tests/spa/` files are legacy and have unresolved imports; report
   actual failures rather than silently ignoring them. `npm run build` builds
