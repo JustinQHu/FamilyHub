@@ -30,7 +30,7 @@ const sync = usePlannerSync()
 const { status, errorMessage, logoutPlanner, loadPlannerData } = sync
 const currentPage = ref('landing') // landing | login | register | app | planner | sleep
 const hasFamily = computed(() => mode.value === 'legacy' || Boolean(account.value?.activeFamily))
-const showShell = computed(() => ['app', 'planner', 'sleep', 'store'].includes(currentPage.value) && hasFamily.value)
+const showShell = computed(() => ['app', 'planner', 'sleep', 'store', 'admin'].includes(currentPage.value) && (hasFamily.value || (mode.value === 'accounts' && Boolean(account.value) && currentPage.value === 'admin')))
 const busy = computed(() => status.value === 'pending' || status.value === 'saving')
 let accessTimer
 let checkingAccess = false
@@ -183,7 +183,6 @@ onUnmounted(() => {
   <p v-else-if="mode === 'error'" class="startup" role="alert">{{ accountError }}</p>
   <LandingPage v-else-if="currentPage === 'landing'" :account="account" />
   <AuthPage v-else-if="currentPage === 'login' || currentPage === 'register'" :key="currentPage" :mode="currentPage" />
-  <AdminMetricsPage v-else-if="currentPage === 'admin'" />
   <div v-else-if="currentPage === 'app' && !hasFamily" class="solo">
     <ProfileMenu class="top-profile" :account="account" :busy="busy" :unsynced="status === 'error'" @logout="logout" @family-updated="updateFamilySettings" />
     <p v-if="accessNotice" class="access-notice" role="alert">{{ accessNotice }}</p>
@@ -239,6 +238,7 @@ onUnmounted(() => {
       <FamilySpacePage v-if="currentPage === 'app' && mode === 'accounts'" :account="account"
         :apps="apps" :busy="busy" :unsynced="status === 'error'" @navigate="navigate" @access-updated="updateAppAccess" />
       <ExploreAppsPage v-if="currentPage === 'store'" :is-owner="account?.activeFamily?.role === 'owner'" />
+      <AdminMetricsPage v-if="currentPage === 'admin'" />
       <PlannerPage v-if="currentPage === 'planner'" :sync="sync" :app-name="currentApp?.name || ''"
         :can-manage="mode === 'legacy' || account?.activeFamily?.role === 'owner'" :show-stats="mode === 'accounts'" :app-id="currentApp?.id || ''" />
       <SoundSpacePage v-if="mode === 'legacy' || ['sound-space', 'baby-sound-space'].includes(currentApp?.template)" v-show="currentPage === 'sleep'"

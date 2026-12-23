@@ -31,7 +31,6 @@ export default {
   'nav.syncAttention': '计划同步需要处理：{message}',
 
   'admin.title': '管理指标',
-  'admin.back': '返回主页',
   'admin.window': '最近（天）',
   'admin.refresh': '刷新',
   'admin.loading': '正在加载指标…',
@@ -63,6 +62,7 @@ export default {
   'admin.actor': '操作者',
   'admin.when': '时间',
   'admin.generatedAt': '生成于 {date}',
+  'admin.empty': '暂无数据。',
 
   'profile.signedIn': '已登录',
   'profile.switchFamily': '切换家庭',

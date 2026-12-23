@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import {
   getAdminActivity,
   getAdminFamilies,
@@ -16,6 +16,11 @@ const planner = ref(null)
 const users = ref([])
 const families = ref([])
 const activity = ref([])
+// Per-section success flags: a failed request keeps the previous data, and
+// sections that have never loaded stay hidden instead of claiming "no data".
+const usersLoaded = ref(false)
+const familiesLoaded = ref(false)
+const activityLoaded = ref(false)
 const loading = ref(true)
 const forbidden = ref(false)
 const error = ref('')
@@ -47,19 +52,63 @@ async function load() {
   } else {
     error.value = formatErrorMessage(overviewResult.reason)
   }
-  if (plannerResult.status === 'fulfilled') planner.value = plannerResult.value
-  if (userResult.status === 'fulfilled') users.value = userResult.value.users
-  if (familyResult.status === 'fulfilled') families.value = familyResult.value.families
-  if (activityResult.status === 'fulfilled') activity.value = activityResult.value.entries
+  if (plannerResult.status === 'fulfilled') {
+    planner.value = plannerResult.value
+  }
+  if (userResult.status === 'fulfilled') {
+    users.value = userResult.value.users
+    usersLoaded.value = true
+  }
+  if (familyResult.status === 'fulfilled') {
+    families.value = familyResult.value.families
+    familiesLoaded.value = true
+  }
+  if (activityResult.status === 'fulfilled') {
+    activity.value = activityResult.value.entries
+    activityLoaded.value = true
+  }
   loading.value = false
 }
+
+const statCards = computed(() => overview.value ? [
+  ['admin.totalUsers', overview.value.totalUsers],
+  ['admin.newUsers', overview.value.newUsers],
+  ['admin.activeUsers', overview.value.activeUsers],
+  ['admin.totalFamilies', overview.value.totalFamilies],
+  ['admin.activeFamilies', overview.value.activeFamilies],
+  ['admin.plannerCompletions', overview.value.plannerCompletions],
+  ['admin.activeSessions', overview.value.activeSessions],
+  ['admin.pendingEmailCodes', overview.value.pendingEmailCodes]
+] : [])
+
+const tables = computed(() => [
+  {
+    title: 'admin.recentUsers', loaded: usersLoaded.value,
+    columns: ['admin.email', 'admin.name', 'admin.families', 'admin.lastActive'],
+    rows: users.value.map(user => ({ key: user.id, cells: [user.email, user.name || '—', user.familyCount, formatDate(user.lastActiveAt)] }))
+  },
+  {
+    title: 'admin.recentFamilies', loaded: familiesLoaded.value,
+    columns: ['admin.family', 'admin.members', 'admin.plannerItems', 'admin.completions', 'admin.lastActivity'],
+    rows: families.value.map(family => ({ key: family.id, cells: [family.name, family.memberCount, family.plannerItemCount, family.completionCount, formatDate(family.lastActivityAt)] }))
+  },
+  {
+    title: 'admin.topItems', loaded: Boolean(planner.value),
+    columns: ['admin.item', 'admin.category', 'admin.completions'],
+    rows: (planner.value?.topItems ?? []).map(item => ({ key: item.itemId, cells: [item.description, item.category || '—', item.completionCount] }))
+  },
+  {
+    title: 'admin.recentActivity', loaded: activityLoaded.value,
+    columns: ['admin.action', 'admin.family', 'admin.actor', 'admin.when'],
+    rows: activity.value.map(entry => ({ key: entry.id, cells: [entry.action, entry.familyName || '—', entry.actorEmail || entry.actorId, formatDate(entry.createdAt)] }))
+  }
+])
 
 onMounted(load)
 </script>
 
 <template>
   <main class="admin-metrics">
-    <p class="back"><a href="/app">← {{ t('admin.back') }}</a></p>
     <header>
       <h1>{{ t('admin.title') }}</h1>
       <div class="controls">
@@ -76,68 +125,28 @@ onMounted(load)
       </div>
     </header>
 
-    <p v-if="loading" role="status">{{ t('admin.loading') }}</p>
-    <p v-else-if="forbidden" role="alert">{{ t('admin.forbidden') }}</p>
-    <p v-else-if="error" role="alert">{{ error }}</p>
+    <p v-if="loading" class="status" role="status">{{ t('admin.loading') }}</p>
+    <p v-else-if="forbidden" class="status error" role="alert">{{ t('admin.forbidden') }}</p>
+    <p v-else-if="error" class="status error" role="alert">{{ error }}</p>
 
     <template v-else-if="overview">
       <section class="cards" aria-label="Overview">
-        <div class="card"><span>{{ t('admin.totalUsers') }}</span><strong>{{ overview.totalUsers }}</strong></div>
-        <div class="card"><span>{{ t('admin.newUsers') }}</span><strong>{{ overview.newUsers }}</strong></div>
-        <div class="card"><span>{{ t('admin.activeUsers') }}</span><strong>{{ overview.activeUsers }}</strong></div>
-        <div class="card"><span>{{ t('admin.totalFamilies') }}</span><strong>{{ overview.totalFamilies }}</strong></div>
-        <div class="card"><span>{{ t('admin.activeFamilies') }}</span><strong>{{ overview.activeFamilies }}</strong></div>
-        <div class="card"><span>{{ t('admin.plannerCompletions') }}</span><strong>{{ overview.plannerCompletions }}</strong></div>
-        <div class="card"><span>{{ t('admin.activeSessions') }}</span><strong>{{ overview.activeSessions }}</strong></div>
-        <div class="card"><span>{{ t('admin.pendingEmailCodes') }}</span><strong>{{ overview.pendingEmailCodes }}</strong></div>
+        <div v-for="[label, value] in statCards" :key="label" class="card"><span>{{ t(label) }}</span><strong>{{ value }}</strong></div>
       </section>
 
-      <section>
-        <h2>{{ t('admin.recentUsers') }}</h2>
-        <table>
-          <thead><tr><th>{{ t('admin.email') }}</th><th>{{ t('admin.name') }}</th><th>{{ t('admin.families') }}</th><th>{{ t('admin.lastActive') }}</th></tr></thead>
-          <tbody>
-            <tr v-for="user in users" :key="user.id">
-              <td>{{ user.email }}</td><td>{{ user.name || '—' }}</td><td>{{ user.familyCount }}</td><td>{{ formatDate(user.lastActiveAt) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-
-      <section>
-        <h2>{{ t('admin.recentFamilies') }}</h2>
-        <table>
-          <thead><tr><th>{{ t('admin.family') }}</th><th>{{ t('admin.members') }}</th><th>{{ t('admin.plannerItems') }}</th><th>{{ t('admin.completions') }}</th><th>{{ t('admin.lastActivity') }}</th></tr></thead>
-          <tbody>
-            <tr v-for="family in families" :key="family.id">
-              <td>{{ family.name }}</td><td>{{ family.memberCount }}</td><td>{{ family.plannerItemCount }}</td><td>{{ family.completionCount }}</td><td>{{ formatDate(family.lastActivityAt) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-
-      <section v-if="planner">
-        <h2>{{ t('admin.topItems') }}</h2>
-        <table>
-          <thead><tr><th>{{ t('admin.item') }}</th><th>{{ t('admin.category') }}</th><th>{{ t('admin.completions') }}</th></tr></thead>
-          <tbody>
-            <tr v-for="item in planner.topItems" :key="item.itemId">
-              <td>{{ item.description }}</td><td>{{ item.category || '—' }}</td><td>{{ item.completionCount }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-
-      <section>
-        <h2>{{ t('admin.recentActivity') }}</h2>
-        <table>
-          <thead><tr><th>{{ t('admin.action') }}</th><th>{{ t('admin.family') }}</th><th>{{ t('admin.actor') }}</th><th>{{ t('admin.when') }}</th></tr></thead>
-          <tbody>
-            <tr v-for="entry in activity" :key="entry.id">
-              <td>{{ entry.action }}</td><td>{{ entry.familyName || '—' }}</td><td>{{ entry.actorEmail || entry.actorId }}</td><td>{{ formatDate(entry.createdAt) }}</td>
-            </tr>
-          </tbody>
-        </table>
+      <section v-for="table in tables" v-if="table.loaded" :key="table.title" class="panel">
+        <h2>{{ t(table.title) }}</h2>
+        <p v-if="!table.rows.length" class="empty">{{ t('admin.empty') }}</p>
+        <div v-else class="table-wrap">
+          <table>
+            <thead><tr><th v-for="column in table.columns" :key="column">{{ t(column) }}</th></tr></thead>
+            <tbody>
+              <tr v-for="row in table.rows" :key="row.key">
+                <td v-for="(cell, index) in row.cells" :key="index">{{ cell }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <p class="generated">{{ t('admin.generatedAt', { date: formatDate(overview.generatedAt) }) }}</p>
@@ -146,16 +155,32 @@ onMounted(load)
 </template>
 
 <style scoped>
-.admin-metrics { max-width: 72rem; margin: 0 auto; padding: 1.5rem; }
-.back { margin: 0 0 1rem; }
-.back a { color: inherit; }
+.admin-metrics { padding: 2.5rem 0 4rem; }
+h1 { margin: 0; color: var(--color-heading); font-size: clamp(2rem, 4vw, 3rem); font-weight: 850; letter-spacing: -.045em; }
+h2 { margin: 0 0 1rem; color: var(--color-heading); font-weight: 800; }
 header { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; }
-.controls { display: flex; gap: 0.75rem; align-items: center; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; margin: 1.25rem 0; }
-.card { border: 1px solid #ddd; border-radius: 0.5rem; padding: 0.75rem 1rem; display: flex; flex-direction: column; gap: 0.25rem; }
-.card strong { font-size: 1.5rem; }
-section { margin-top: 1.5rem; }
+.controls { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+.controls label { display: inline-flex; align-items: center; gap: .5rem; color: var(--color-text); font-weight: 700; }
+select, button { min-height: 44px; padding: .6rem .8rem; border-radius: 10px; font: inherit; }
+select { border: 1px solid var(--color-border-strong); background: var(--color-surface-soft); color: var(--color-text); cursor: pointer; }
+button { border: 0; background: var(--color-primary); color: #fff; font-weight: 800; cursor: pointer; }
+button:hover:not(:disabled) { background: var(--color-primary-hover); }
+button:disabled { opacity: .6; cursor: wait; }
+.status { margin-top: 1.5rem; padding: 1rem; border-radius: 10px; color: var(--color-text-muted); }
+.status.error { color: var(--color-danger); background: var(--color-danger-soft); border: 1px solid var(--color-danger-border); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; margin-top: 2rem; }
+.card, .panel { border: 1px solid var(--color-border); border-radius: 18px; background: var(--color-surface); box-shadow: var(--shadow-panel); }
+.card { display: flex; flex-direction: column; gap: .25rem; padding: 1.25rem 1.5rem; }
+.card span { color: var(--color-text-muted); font-weight: 700; }
+.card strong { color: var(--color-heading); font-size: 1.5rem; font-weight: 850; }
+.panel { margin-top: 1.5rem; padding: 1.5rem; }
+.empty { color: var(--color-text-muted); }
+.table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid #eee; }
-.generated { color: #666; }
+th, td { padding: .6rem .5rem; text-align: left; border-bottom: 1px solid var(--color-border); }
+th { color: var(--color-text-muted); font-size: .85rem; font-weight: 800; }
+td { color: var(--color-text); overflow-wrap: anywhere; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover td { background: var(--color-surface-soft); }
+.generated { margin-top: 1.5rem; color: var(--color-text-muted); }
 </style>
