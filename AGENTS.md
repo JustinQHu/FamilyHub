@@ -24,9 +24,9 @@
 - Read the task and relevant code before editing. Check `git status --short`;
   preserve unrelated user changes. Follow existing patterns and make the
   smallest complete change, including directly affected tests and docs.
-- Prefer targeted `pi-fff` searches (`fffind`, `ffgrep`, or their available
-  equivalents), pi-lens symbol/navigation tools, and small line ranges. Search
-  the repo before adding logic; do not dump large files or tool output.
+- Use pi-lens navigation for definitions and references; use targeted `pi-fff`
+  searches (`fffind`, `ffgrep`, or available equivalents) for paths and text.
+  Read small line ranges and search for prior art before adding logic.
 - Keep context and responses concise. Avoid unnecessary repeated searches,
   prompt churn, and speculative work; `pi-cache-optimizer` is best-effort,
   not a reason to omit necessary context or verification.
@@ -41,8 +41,13 @@
 - The intended setup is Pi with Muse Glimmer 1.5 (30B) via LM Studio on an
   Apple Silicon Mac with 48 GB memory. Keep work bounded and avoid concurrent
   model-heavy jobs; do not change model or provider settings automatically.
+- `pi-lmstudio` connects to the local model; `pi-token-speed` reports throughput.
+  Treat throughput and cache statistics as diagnostics, not goals that justify
+  sacrificing correctness or changing configuration.
 - Respect `pi-sandbox` permissions and `pi-lens` build guards. Do not bypass
-  blocked commands; explain the blocker and request the needed access.
+  blocked commands; explain the blocker and request the needed access. Some
+  extension tools run outside sandbox interception, so apply the same privacy
+  and filesystem precautions to them.
 - Assume long-running servers and watchers are managed externally. If one must
   start or restart, provide the exact command for a separate Terminal tab;
   do not launch background daemons. Do not use `setsid` on macOS.
@@ -51,6 +56,21 @@
 - If a multi-file edit goes wrong, stop and tell the user rather than stacking
   speculative undo edits. `pi-rewind-hook` restores checkpoints through Pi's
   `/tree` or `/fork`; let the user choose whether to restore files.
+
+## Skills
+- Load the relevant installed skill for its intended task; avoid loading
+  unrelated skills or adding dependencies just to use one.
+- Use `modern-web-guidance` for applicable UI, CSS, accessibility, and
+  client-side web platform work. Prefer the installed tooling; request approval
+  before a skill downloads packages or needs blocked network access.
+- Use `chrome-extensions` only for Chrome/browser extension work, not for the
+  Cloudflare Worker.
+- Use `pi-lens-lsp-navigation` for code intelligence and LSP diagnostics;
+  use `pi-lens-ast-grep` for scoped structural searches or rewrites. Preview
+  replacements before applying them.
+- Use `pi-lens-write-ast-grep-rule` or `pi-lens-write-tree-sitter-rule` only
+  when the task actually involves writing the corresponding pi-lens rule.
+- Use `council-mode` when the user requests a council or advisor debate.
 
 ## Validation
 - After edits, address pi-lens blocking diagnostics; use `lens_diagnostics`
@@ -75,11 +95,24 @@
   and remaining failures or limitations.
 
 ## Subagents
-- Delegate only when useful, sequentially: one subagent at a time avoids
-  queueing concurrent requests on the local LM Studio server. Give each a
-  bounded task, relevant paths, constraints, and expected output.
+- By default, delegate only when useful and run one subagent at a time to avoid
+  queueing concurrent requests on LM Studio. Give each a bounded task, relevant
+  paths, constraints, and expected output; see the parallel-workflow exception
+  below.
 - Use `scout` for substantial code discovery, `worker` for bounded edits, and
   `reviewer` for read-only review. Do small, obvious tasks directly.
 - The packaged reviewer cannot run shell commands. Supply the relevant diff
   and task context; for committed changes, supply the commit diff explicitly.
   Review reported findings and run necessary tests in the main session.
+
+## Pi prompts
+- `/gather-context-and-clarify`: use for requested discovery followed by
+  clarification.
+- `/council`, `/parallel-research`, `/parallel-review`, and
+  `/parallel-cleanup` launch concurrent agents. Use them when explicitly
+  requested; if resource capacity is uncertain, ask before running or offer a
+  sequential alternative.
+- `/review-loop` coordinates implementation and review, with up to three rounds
+  by default; its reviewers run in parallel. Use it when requested, observe the
+  same resource caution, and keep only one writer on the active worktree.
+- Do not silently change a requested parallel workflow to sequential execution.
