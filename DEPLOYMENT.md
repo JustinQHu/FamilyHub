@@ -221,9 +221,11 @@ occupied, identify the service before proceeding; do not run a separate
 systemd backend alongside Compose.
 
 If you attach a **Vultr Firewall** group, also allow inbound TCP 22, 80, and
-443 there. SSH rules must permit the GitHub-hosted runner as well as your
-administrator connection; restricting port 22 only to your home IP prevents
-the workflow from deploying. Leave 8000 and 5432 closed publicly. Docker
+443 there. For public deployment, SSH rules must permit the GitHub-hosted
+runner as well as your administrator connection; restricting port 22 only to
+your home IP prevents the workflow from deploying. Private deployment is
+described in [Private deployment over Tailscale](#private-deployment-over-tailscale).
+Leave 8000 and 5432 closed publicly. Docker
 published ports can bypass UFW, so retain the production Compose loopback
 binding for the backend and do not publish PostgreSQL.
 
@@ -358,6 +360,49 @@ configure required reviewers if approval is desired.
 
 The workflow file must be present on the default branch for manual dispatch.
 Only deploy trusted branches or tags: their code runs on the VPS.
+
+#### Private deployment over Tailscale
+
+The backend workflow defaults to public SSH when the Actions variable
+`DEPLOY_TRANSPORT` is unset or `public`. To use private SSH through the
+Headscale setup in VPNServices:
+
+1. Enroll the VPS host in Headscale separately from its Headscale container.
+   Verify a new ordinary SSH session to its Tailscale IPv4 address and keep
+   the provider console and existing sessions available for recovery.
+2. Configure Headscale policy to allow the CI runner to reach the VPS on TCP
+   22. Create a reusable, ephemeral preauthorization key with the appropriate
+   CI tag, and save it as the `production` environment secret
+   `HEADSCALE_AUTH_KEY`. Restrict access and rotate it before expiration.
+3. Collect the SSH host key for the Tailscale address with
+   `ssh-keyscan -t ed25519 VPS_TAILSCALE_IP`, and verify its fingerprint
+   against the VPS console before replacing `VPS_KNOWN_HOSTS`. Set `VPS_HOST`
+   to that Tailscale IPv4 address; retain `VPS_USER` and `VPS_SSH_KEY`.
+4. Set these Actions variables at repository or `production` environment
+   scope (environment variables take precedence):
+
+   | Variable | Value |
+   |---|---|
+   | `DEPLOY_TRANSPORT` | `tailscale` |
+   | `HEADSCALE_URL` | Headscale HTTPS origin, without a path, e.g. `https://headscale.example.com` |
+   | `TAILSCALE_VERSION` | Pinned stable version, e.g. `1.106.6` (at least `1.80.0`) |
+
+   Set `DEPLOY_TRANSPORT` as a variable, not a secret. Private mode requires a
+   `100.64.0.0/10` IPv4 target and fails rather than falling back to public
+   SSH. The runner joins Headscale temporarily, disables DNS and subnet-route
+   acceptance, and still authenticates with the deployment SSH key and verified
+   host key. It uses ordinary OpenSSH, not Tailscale SSH.
+5. Run a backend deployment and confirm the entire run and a fresh private SSH
+   session succeed before restricting public port 22. Permit SSH on
+   `tailscale0`, retain recovery access, and check both the host and provider
+   firewalls. Keep ports 80 and 443 open as needed for HTTPS and certificate
+   renewal. A successful Headscale join alone does not establish SSH access.
+
+If enrollment or SSH fails, check the key's expiry and tags, Headscale policy,
+the runner's route output, the VPS Tailscale service and firewall, and the SSH
+host key. Avoid deploying while changing transport settings. To return to
+public mode, restore the verified public `VPS_HOST` and matching
+`VPS_KNOWN_HOSTS`, then unset `DEPLOY_TRANSPORT` or set it to `public`.
 
 ### 4. Deploy and verify
 

@@ -55,6 +55,15 @@ jobs:
           node .deployment-tools/scripts/deploy/piv.mjs validate
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      - name: Validate deployment transport
+        env:
+          DEPLOY_TRANSPORT: ${{ vars.DEPLOY_TRANSPORT }}
+          HEADSCALE_URL: ${{ vars.HEADSCALE_URL }}
+          TAILSCALE_VERSION: ${{ vars.TAILSCALE_VERSION }}
+          HEADSCALE_AUTH_KEY: ${{ secrets.HEADSCALE_AUTH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: node .deployment-tools/scripts/deploy/transport.mjs
+
       - name: Test deployment checks
         run: node --test .deployment-tools/tests/deployment/*.test.mjs
 
@@ -78,6 +87,19 @@ jobs:
           DEPLOY_SHA: ${{ steps.revision.outputs.sha }}
         run: docker build --tag "familyhub-backend:$DEPLOY_SHA" src/backend
 
+      - name: Join Headscale
+        if: ${{ vars.DEPLOY_TRANSPORT == 'tailscale' }}
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4
+        with:
+          authkey: ${{ secrets.HEADSCALE_AUTH_KEY }}
+          version: ${{ vars.TAILSCALE_VERSION }}
+          args: --login-server=${{ vars.HEADSCALE_URL }} --accept-dns=false
+          use-cache: 'false'
+
+      - name: Disable accepted subnet routes
+        if: ${{ vars.DEPLOY_TRANSPORT == 'tailscale' }}
+        run: sudo tailscale set --accept-routes=false
+
       - name: Configure SSH
         env:
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
@@ -89,6 +111,32 @@ jobs:
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/familyhub_deploy
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/familyhub_known_hosts
           chmod 600 ~/.ssh/familyhub_deploy ~/.ssh/familyhub_known_hosts
+
+      - name: Check private SSH connectivity
+        if: ${{ vars.DEPLOY_TRANSPORT == 'tailscale' }}
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
+          test -n "$VPS_USER"
+          route=$(ip -4 route get "$VPS_HOST")
+          echo "$route"
+          if [[ " $route " != *" dev tailscale0 "* ]]; then
+            echo "VPS_HOST is not routed through tailscale0" >&2
+            exit 1
+          fi
+          for attempt in {1..12}; do
+            if ssh -i ~/.ssh/familyhub_deploy -o IdentitiesOnly=yes -o BatchMode=yes \
+              -o ConnectTimeout=10 -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile=~/.ssh/familyhub_known_hosts "$VPS_USER@$VPS_HOST" true; then
+              exit 0
+            fi
+            echo "Private SSH not ready (attempt $attempt/12)" >&2
+            if [[ "$attempt" != 12 ]]; then sleep 5; fi
+          done
+          echo "Could not connect to the VPS over Tailscale" >&2
+          exit 1
 
       - name: Back up and verify production database
         env:
